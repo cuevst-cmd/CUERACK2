@@ -2,8 +2,22 @@ cmake_minimum_required(VERSION 3.22)
 
 project(CUERACK VERSION 0.1.0)
 
-# Set deployment target to macOS 11+
-set(CMAKE_OSX_DEPLOYMENT_TARGET "11.0" CACHE STRING "Minimum macOS version")
+# Set deployment target to macOS 10.13+
+set(CMAKE_OSX_DEPLOYMENT_TARGET "10.13" CACHE STRING "Minimum macOS version")
+
+# ------------------------------------------------------------------
+# Universal binary — runs natively on Intel (x86_64) and Apple Silicon (arm64).
+# ON by default so distributed builds cover both. The x86_64 slice honours the
+# 10.13 deployment target above; the arm64 slice is automatically min 11.0
+# (all Apple Silicon Macs run 11.0+), so no compatibility is lost.
+# Faster single-arch dev builds:  -DCUERACK_UNIVERSAL=OFF
+# JUCE is pulled in via add_subdirectory below, so it inherits these arches.
+# ------------------------------------------------------------------
+option(CUERACK_UNIVERSAL "Build a universal (x86_64 + arm64) binary" ON)
+if(APPLE AND CUERACK_UNIVERSAL)
+    set(CMAKE_OSX_ARCHITECTURES "x86_64;arm64" CACHE STRING "macOS build architectures" FORCE)
+    message(STATUS "CUERACK: building universal binary (x86_64;arm64)")
+endif()
 
 # ------------------------------------------------------------------
 # JUCE — local clone

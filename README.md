@@ -21,6 +21,12 @@ DSP lives in `Source/DSP/`.
    `CUERACK_AU` / `CUERACK_VST3` for a DAW (`COPY_PLUGIN_AFTER_BUILD` is on,
    so plugins install to `~/Library/Audio/Plug-Ins` automatically).
 
+Builds are **universal** (Intel `x86_64` + Apple Silicon `arm64`) by default.
+For faster single-arch iteration during development, configure with
+`-DCUERACK_UNIVERSAL=OFF` (builds for your Mac's native architecture only).
+Release builds should stay universal; `build_pkg.sh` verifies both slices are
+present with `lipo` before signing.
+
 ## Layout
 
 ```
