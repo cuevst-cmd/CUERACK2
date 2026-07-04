@@ -19,26 +19,34 @@ Standalone** (AU is macOS-only).
 
 ### JUCE location
 
-CMake looks for a local JUCE clone via `CUERACK_JUCE_PATH`. The default is
-per-OS (`C:/JUCE` on Windows, `/Users/jerryvolpe/Documents/JUCE` on macOS,
-`~/JUCE` on Linux). Override it however is convenient:
+You don't have to install JUCE by hand. CMake resolves it two ways, in order:
 
-- CMake flag: `-DCUERACK_JUCE_PATH=/path/to/JUCE`
-- Environment variable: `CUERACK_JUCE_PATH` (takes precedence over the default)
-- CLion: Settings > Build > CMake > CMake options
+1. **A local clone**, if `CUERACK_JUCE_PATH` points at one. The per-OS default
+   is `C:/JUCE` (Windows), `/Users/jerryvolpe/Documents/JUCE` (macOS), or
+   `~/JUCE` (Linux). Override it with a CMake flag
+   (`-DCUERACK_JUCE_PATH=/path/to/JUCE`), the `CUERACK_JUCE_PATH` environment
+   variable, or CLion's CMake options.
+2. **Automatic download.** If no local clone is found, CMake fetches a pinned
+   JUCE release (FetchContent) on first configure — no manual setup. The
+   version is `CUERACK_JUCE_VERSION` in `CMakeLists.txt` (default `8.0.4`);
+   change that tag to move JUCE versions.
+
+So a fresh Windows checkout builds with zero JUCE setup — just configure and
+the first run pulls JUCE automatically.
 
 ### macOS (CLion)
 
 1. First build after a restructure: **Tools > CMake > Reset Cache and Reload
    Project** (an old cache can still reference the template project).
 2. Build `CUERACK_Standalone` to see the UI, or `CUERACK_AU` / `CUERACK_VST3`
-   for a DAW. `COPY_PLUGIN_AFTER_BUILD` installs plugins to
+   for a DAW. `CUERACK_COPY_AFTER_BUILD` (defaults to `ON` on macOS) installs plugins to
    `~/Library/Audio/Plug-Ins` automatically.
 
 ### Windows (Visual Studio / CLion)
 
-1. Install Visual Studio 2022 (Desktop C++ workload) and CMake. Point
-   `CUERACK_JUCE_PATH` at your JUCE clone (default `C:\JUCE`).
+1. Install Visual Studio 2022 (Desktop C++ workload) and CMake. JUCE is
+   optional to install — if you don't have a clone at `C:\JUCE`, CMake
+   downloads it automatically (see *JUCE location* above).
 2. Configure and build from a Developer PowerShell:
 
    ```powershell
@@ -48,9 +56,10 @@ per-OS (`C:/JUCE` on Windows, `/Users/jerryvolpe/Documents/JUCE` on macOS,
 
    Or open the folder in Visual Studio / CLion and build the `CUERACK_All`
    (or individual `CUERACK_Standalone` / `CUERACK_VST3`) target.
-3. `COPY_PLUGIN_AFTER_BUILD` installs the VST3 to your user VST3 folder. Most
-   DAWs also scan `C:\Program Files\Common Files\VST3` — the installer (below)
-   puts it there for all users.
+3. `CUERACK_COPY_AFTER_BUILD` defaults to `OFF` on Windows to avoid permission errors
+   when not running as Administrator. If you run your IDE/terminal as Administrator, you
+   can configure CMake with `-DCUERACK_COPY_AFTER_BUILD=ON` to automatically install the VST3
+   to the system VST3 folder (`C:\Program Files\Common Files\VST3`) on build.
 
 Builds are **universal** (Intel `x86_64` + Apple Silicon `arm64`) by default.
 For faster single-arch iteration during development, configure with

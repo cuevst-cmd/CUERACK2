@@ -53,9 +53,16 @@ $artefacts = Join-Path $repoRoot "$BuildDir\CUERACK_artefacts\$Configuration"
 $vst3 = Join-Path $artefacts "VST3\CUE RACK.vst3"
 $app  = Join-Path $artefacts "Standalone\CUE RACK.exe"
 
-if (-not (Test-Path $vst3)) { Write-Err "VST3 not found at $vst3. Build the Release target first."; exit 1 }
-if (-not (Test-Path $app))  { Write-Err "Standalone not found at $app. Build the Release target first."; exit 1 }
-Write-Ok "Found VST3 and Standalone artefacts."
+$vst3Exists = Test-Path $vst3
+$appExists  = Test-Path $app
+
+if (-not $vst3Exists -and -not $appExists) {
+    Write-Err "No artefacts found at $artefacts. Build the VST3 or Standalone target in Release configuration first."
+    exit 1
+}
+
+if ($vst3Exists) { Write-Ok "Found VST3 artefact." }
+if ($appExists)  { Write-Ok "Found Standalone artefact." }
 
 # ------------------------------------------------------------------------------
 # 3. Resolve the Inno Setup compiler
@@ -64,7 +71,8 @@ $iscc = Get-Command $IsccPath -ErrorAction SilentlyContinue
 if (-not $iscc) {
     foreach ($p in @(
         "${env:ProgramFiles(x86)}\Inno Setup 6\ISCC.exe",
-        "${env:ProgramFiles}\Inno Setup 6\ISCC.exe")) {
+        "${env:ProgramFiles}\Inno Setup 6\ISCC.exe",
+        "$env:LOCALAPPDATA\Programs\Inno Setup 6\ISCC.exe")) {
         if (Test-Path $p) { $iscc = $p; break }
     }
 } else {

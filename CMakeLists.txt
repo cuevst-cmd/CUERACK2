@@ -20,18 +20,66 @@ if(APPLE AND CUERACK_UNIVERSAL)
 endif()
 
 # ------------------------------------------------------------------
-# JUCE — local clone
-# Override with -DCUERACK_JUCE_PATH=/path/to/JUCE if it ever moves.
+# JUCE
+# Two ways to supply JUCE, tried in order:
+#   1. A local clone via CUERACK_JUCE_PATH (CMake cache var or environment
+#      variable). Fastest if you already have JUCE checked out.
+#   2. Otherwise CMake downloads a pinned JUCE release automatically
+#      (FetchContent) — no manual setup, works the same on every machine.
+#
+# Pin the auto-download version with CUERACK_JUCE_VERSION (a JUCE git tag).
 # ------------------------------------------------------------------
-set(CUERACK_JUCE_PATH "/Users/jerryvolpe/Documents/JUCE" CACHE PATH "Path to local JUCE clone")
+set(CUERACK_JUCE_VERSION "8.0.4" CACHE STRING "JUCE git tag to fetch when no local clone is found")
 
-if(NOT EXISTS "${CUERACK_JUCE_PATH}/CMakeLists.txt")
-    message(FATAL_ERROR
-        "JUCE not found at '${CUERACK_JUCE_PATH}'. "
-        "Set CUERACK_JUCE_PATH to your JUCE clone (CLion: Settings > Build > CMake > CMake options).")
+# An explicit -DCUERACK_JUCE_PATH or the CUERACK_JUCE_PATH environment variable
+# wins; otherwise fall back to a per-OS default (which is allowed to not exist —
+# we then fetch JUCE below).
+if(NOT CUERACK_JUCE_PATH AND DEFINED ENV{CUERACK_JUCE_PATH})
+    set(CUERACK_JUCE_PATH "$ENV{CUERACK_JUCE_PATH}" CACHE PATH "Path to local JUCE clone" FORCE)
+elseif(NOT DEFINED CUERACK_JUCE_PATH)
+    if(WIN32)
+        set(_cuerack_juce_default "C:/JUCE")
+    elseif(APPLE)
+        set(_cuerack_juce_default "/Users/jerryvolpe/Documents/JUCE")
+    else()
+        set(_cuerack_juce_default "$ENV{HOME}/JUCE")
+    endif()
+    set(CUERACK_JUCE_PATH "${_cuerack_juce_default}" CACHE PATH "Path to local JUCE clone")
 endif()
 
-add_subdirectory("${CUERACK_JUCE_PATH}" juce-build)
+if(EXISTS "${CUERACK_JUCE_PATH}/CMakeLists.txt")
+    message(STATUS "CUERACK: using local JUCE at ${CUERACK_JUCE_PATH}")
+    add_subdirectory("${CUERACK_JUCE_PATH}" juce-build)
+else()
+    message(STATUS "CUERACK: no local JUCE at '${CUERACK_JUCE_PATH}' — "
+                   "fetching JUCE ${CUERACK_JUCE_VERSION} via FetchContent.")
+    include(FetchContent)
+    FetchContent_Declare(juce
+        GIT_REPOSITORY https://github.com/juce-framework/JUCE.git
+        GIT_TAG        "${CUERACK_JUCE_VERSION}"
+        GIT_SHALLOW    TRUE)
+    FetchContent_MakeAvailable(juce)
+endif()
+
+# ------------------------------------------------------------------
+# Plugin formats are OS-dependent: AU only exists on macOS, so build
+# VST3 + Standalone everywhere and add AU on Apple platforms.
+# ------------------------------------------------------------------
+set(CUERACK_FORMATS VST3 Standalone)
+if(APPLE)
+    list(APPEND CUERACK_FORMATS AU)
+endif()
+
+# ------------------------------------------------------------------
+# Plugin copy option
+# On Windows, we default to OFF to avoid permission errors when not running as Admin.
+# On macOS, the default destination is user-writable (~/Library/Audio/Plug-Ins), so we default to ON.
+# ------------------------------------------------------------------
+if(WIN32)
+    option(CUERACK_COPY_AFTER_BUILD "Copy plugins to system plugin directory after building" OFF)
+else()
+    option(CUERACK_COPY_AFTER_BUILD "Copy plugins to system plugin directory after building" ON)
+endif()
 
 # ------------------------------------------------------------------
 # Plugin target
@@ -45,8 +93,8 @@ juce_add_plugin(CUERACK
     NEEDS_MIDI_OUTPUT FALSE
     IS_MIDI_EFFECT FALSE
     EDITOR_WANTS_KEYBOARD_FOCUS FALSE
-    COPY_PLUGIN_AFTER_BUILD TRUE
-    FORMATS AU VST3 Standalone
+    COPY_PLUGIN_AFTER_BUILD ${CUERACK_COPY_AFTER_BUILD}
+    FORMATS ${CUERACK_FORMATS}
     PRODUCT_NAME "CUE RACK")
 
 target_sources(CUERACK
