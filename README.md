@@ -52,6 +52,12 @@ per-OS (`C:/JUCE` on Windows, `/Users/jerryvolpe/Documents/JUCE` on macOS,
    DAWs also scan `C:\Program Files\Common Files\VST3` — the installer (below)
    puts it there for all users.
 
+Builds are **universal** (Intel `x86_64` + Apple Silicon `arm64`) by default.
+For faster single-arch iteration during development, configure with
+`-DCUERACK_UNIVERSAL=OFF` (builds for your Mac's native architecture only).
+Release builds should stay universal; `build_pkg.sh` verifies both slices are
+present with `lipo` before signing.
+
 ## Layout
 
 ```

@@ -93,6 +93,26 @@ else
 fi
 
 # ------------------------------------------------------------------------------
+# 2b. Verify each binary is a Universal (x86_64 + arm64) build
+# ------------------------------------------------------------------------------
+echo -e "${BLUE}[*] Verifying universal (Intel + Apple Silicon) slices...${NC}"
+verify_universal() {
+    local bin="$1"
+    local archs
+    archs="$(lipo -archs "$bin" 2>/dev/null)"
+    echo -e "    $(basename "$bin"): ${archs}"
+    if [[ "$archs" != *"x86_64"* || "$archs" != *"arm64"* ]]; then
+        echo -e "${RED}[-] Error: '$bin' is not universal (found: ${archs:-none}).${NC}"
+        echo -e "${RED}    Rebuild with -DCUERACK_UNIVERSAL=ON before packaging.${NC}"
+        exit 1
+    fi
+}
+verify_universal "$STAGING_DIR/Library/Audio/Plug-Ins/Components/CUE RACK.component/Contents/MacOS/CUE RACK"
+verify_universal "$STAGING_DIR/Library/Audio/Plug-Ins/VST3/CUE RACK.vst3/Contents/MacOS/CUE RACK"
+verify_universal "$STAGING_DIR/Applications/CUE RACK.app/Contents/MacOS/CUE RACK"
+echo -e "${GREEN}[+] All binaries are universal.${NC}"
+
+# ------------------------------------------------------------------------------
 # 3. Code Signing the Binaries (Required for Notarization)
 # ------------------------------------------------------------------------------
 echo -e "${BLUE}[*] Code signing plugin bundles with Developer ID Application...${NC}"
