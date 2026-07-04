@@ -11,11 +11,19 @@ dist/*.pkg
 dist/*.zip
 *.pkg
 *.dmg
+*.exe
+*.msi
 
 # ── IDE / editor ────────────────────────────────────────────────
 .idea/
 .vscode/
 *.user
+.vs/
+CMakeSettings.json
 
 # ── macOS ───────────────────────────────────────────────────────
 .DS_Store
+
+# ── Windows ─────────────────────────────────────────────────────
+Thumbs.db
+Desktop.ini

@@ -99,13 +99,31 @@ void UpdateChecker::run()
             if (htmlUrl.isNotEmpty())
                 result.releasePageUrl = htmlUrl;
 
-            // Find the first .pkg installer asset for a direct download link.
+            // Find the installer asset that matches this OS for a direct
+            // download link: .pkg on macOS, .exe/.msi on Windows.
+           #if JUCE_WINDOWS
+            const juce::StringArray installerExts { ".exe", ".msi" };
+           #elif JUCE_MAC
+            const juce::StringArray installerExts { ".pkg" };
+           #else
+            const juce::StringArray installerExts;  // Linux: no bundled installer
+           #endif
+
             if (auto* assets = json.getProperty ("assets", juce::var()).getArray())
             {
                 for (const auto& a : *assets)
                 {
                     const auto name = a.getProperty ("name", juce::var()).toString();
-                    if (name.endsWithIgnoreCase (".pkg"))
+
+                    bool matches = false;
+                    for (const auto& ext : installerExts)
+                        if (name.endsWithIgnoreCase (ext))
+                        {
+                            matches = true;
+                            break;
+                        }
+
+                    if (matches)
                     {
                         result.installerUrl = a.getProperty ("browser_download_url", juce::var()).toString();
                         break;

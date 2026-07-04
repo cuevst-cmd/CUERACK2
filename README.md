@@ -11,15 +11,46 @@ with Thrust and FF/FB modes, 550B-style proportional-Q EQ, shared 2520 +
 transformer "IronStage" saturation) — see `docs/API_SOUND_RESEARCH.md`.
 DSP lives in `Source/DSP/`.
 
-## Building (CLion, macOS)
+## Building
 
-1. JUCE is referenced from `/Users/jerryvolpe/Documents/JUCE` (see
-   `CUERACK_JUCE_PATH` in CMakeLists.txt). Requires a recent JUCE (8.x).
-2. First build after this restructure: **Tools > CMake > Reset Cache and
-   Reload Project** (the old cache still references the template project).
-3. Build the `CUERACK_Standalone` target and run it to see the UI, or
-   `CUERACK_AU` / `CUERACK_VST3` for a DAW (`COPY_PLUGIN_AFTER_BUILD` is on,
-   so plugins install to `~/Library/Audio/Plug-Ins` automatically).
+Requires a recent JUCE (8.x) and CMake 3.22+. The build is cross-platform:
+macOS produces **AU + VST3 + Standalone**, Windows produces **VST3 +
+Standalone** (AU is macOS-only).
+
+### JUCE location
+
+CMake looks for a local JUCE clone via `CUERACK_JUCE_PATH`. The default is
+per-OS (`C:/JUCE` on Windows, `/Users/jerryvolpe/Documents/JUCE` on macOS,
+`~/JUCE` on Linux). Override it however is convenient:
+
+- CMake flag: `-DCUERACK_JUCE_PATH=/path/to/JUCE`
+- Environment variable: `CUERACK_JUCE_PATH` (takes precedence over the default)
+- CLion: Settings > Build > CMake > CMake options
+
+### macOS (CLion)
+
+1. First build after a restructure: **Tools > CMake > Reset Cache and Reload
+   Project** (an old cache can still reference the template project).
+2. Build `CUERACK_Standalone` to see the UI, or `CUERACK_AU` / `CUERACK_VST3`
+   for a DAW. `COPY_PLUGIN_AFTER_BUILD` installs plugins to
+   `~/Library/Audio/Plug-Ins` automatically.
+
+### Windows (Visual Studio / CLion)
+
+1. Install Visual Studio 2022 (Desktop C++ workload) and CMake. Point
+   `CUERACK_JUCE_PATH` at your JUCE clone (default `C:\JUCE`).
+2. Configure and build from a Developer PowerShell:
+
+   ```powershell
+   cmake -B cmake-build-release -DCMAKE_BUILD_TYPE=Release
+   cmake --build cmake-build-release --config Release --target CUERACK_All
+   ```
+
+   Or open the folder in Visual Studio / CLion and build the `CUERACK_All`
+   (or individual `CUERACK_Standalone` / `CUERACK_VST3`) target.
+3. `COPY_PLUGIN_AFTER_BUILD` installs the VST3 to your user VST3 folder. Most
+   DAWs also scan `C:\Program Files\Common Files\VST3` — the installer (below)
+   puts it there for all users.
 
 ## Layout
 
@@ -51,18 +82,43 @@ installer filename/version (`build_pkg.sh`), and the release tag.
 To ship an update:
 
 1. Bump `project(CUERACK VERSION ...)` in `CMakeLists.txt`, commit, and push.
-2. Run `./release.sh`. It builds Release, signs + notarizes the installer,
-   tags `vX.Y.Z`, pushes the tag, and creates a GitHub Release with
-   `CUERACK-X.Y.Z.pkg` attached.
+2. Cut the release on each platform:
+   - **macOS:** run `./release.sh`. It builds Release, signs + notarizes the
+     installer, tags `vX.Y.Z`, pushes the tag, and creates a GitHub Release
+     with `CUERACK-X.Y.Z.pkg` attached.
+   - **Windows:** run `pwsh ./release.ps1`. It builds Release, compiles the
+     Inno Setup installer, and uploads `CUERACK-X.Y.Z-Windows.exe`. If the
+     tag/release already exists (e.g. macOS ran first) it attaches the
+     Windows installer to the same release instead of failing, so both
+     installers live under one `vX.Y.Z` tag.
 
-Requires the GitHub CLI (`brew install gh && gh auth login`) plus the signing
-certs / notary profile that `build_pkg.sh` already expects.
+macOS releasing requires the GitHub CLI (`brew install gh && gh auth login`)
+plus the signing certs / notary profile that `build_pkg.sh` expects. Windows
+releasing requires the GitHub CLI (`winget install GitHub.cli`) and
+[Inno Setup 6](https://jrsoftware.org/isdl.php); see `build_installer.ps1` to
+build just the installer from existing binaries.
+
+### Windows installer
+
+`installer/CUERACK.iss` (Inno Setup) installs the VST3 to
+`C:\Program Files\Common Files\VST3` and the Standalone app under
+`Program Files`. Build it standalone with:
+
+```powershell
+pwsh ./build_installer.ps1
+```
+
+The version is read from `CMakeLists.txt`, so it stays in lockstep with the
+binary and the release tag. The installer is unsigned by default — sign the
+resulting `.exe` with `signtool` if you have a code-signing certificate.
 
 ## In-app updater
 
 The header's **v0.1.0 button** (top-right) checks GitHub for a newer release.
 `Source/UI/UpdateChecker.*` calls
 `api.github.com/repos/cuevst-cmd/CUERACK2/releases/latest`, compares the tag to
-the running build, and — if newer — offers to open the installer download.
-Nothing installs automatically; the user is sent to the signed `.pkg`. The repo
+the running build, and — if newer — offers to open the installer download. It
+picks the release asset that matches the running OS (`.pkg` on macOS,
+`.exe`/`.msi` on Windows), so a single release can carry both installers.
+Nothing installs automatically; the user is sent to the download. The repo
 owner/name are set via `CUERACK_GH_OWNER` / `CUERACK_GH_REPO` in `CMakeLists.txt`.
