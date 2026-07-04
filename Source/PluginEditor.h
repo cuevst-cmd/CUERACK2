@@ -3,6 +3,7 @@
 #include "PluginProcessor.h"
 #include "UI/CueLookAndFeel.h"
 #include "UI/RackToolbar.h"
+#include "UI/UpdateChecker.h"
 #include "UI/Modules/EQPanel.h"
 #include "UI/Modules/CompressorPanel.h"
 #include "UI/Modules/LimiterPanel.h"
@@ -67,6 +68,9 @@ private:
     void loadRackFile (const juce::File&);
     void deleteRackFile (const juce::File&);
 
+    void checkForUpdates();
+    void showUpdateResult (const cue::UpdateChecker::Result&);
+
     //==============================================================================
     CueRackAudioProcessor& processorRef;
     cue::CueLookAndFeel lookAndFeel;
@@ -87,6 +91,9 @@ private:
     cue::AmpPanel        ampPanel;
 
     cue::RackToolbar toolbar;
+
+    juce::TextButton updateButton { "v" CUERACK_VERSION };
+    cue::UpdateChecker updateChecker;
 
     std::vector<RackItem> items;
     juce::StringArray order, hidden;             // visible order + removed set

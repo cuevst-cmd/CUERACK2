@@ -64,6 +64,13 @@ CueRackAudioProcessorEditor::CueRackAudioProcessorEditor (CueRackAudioProcessor&
     toolbar.onDeleteRack   = [this] (const juce::File& f) { deleteRackFile (f); };
     syncToolbar();
 
+    // ---- update check (top-right of the header) --------------------------
+    updateButton.setTooltip ("Check for CUE RACK updates on GitHub");
+    updateButton.setColour (juce::TextButton::buttonColourId, cue::colours::panel);
+    updateButton.setColour (juce::TextButton::textColourOffId, cue::colours::creamDim);
+    updateButton.onClick = [this] { checkForUpdates(); };
+    addAndMakeVisible (updateButton);
+
     // ---- live meters + scopes --------------------------------------------
     comp.setGRSource      ([this] { return processorRef.getCompGainReductionDb(); });
     limiter.setGRSource   ([this] { return processorRef.getLimiterGainReductionDb(); });
@@ -128,6 +135,7 @@ void CueRackAudioProcessorEditor::paint (juce::Graphics& g)
 void CueRackAudioProcessorEditor::resized()
 {
     animator.cancelAllAnimations (false);
+    updateButton.setBounds (getWidth() - 120 - kMargin, (kHeaderH - 24) / 2, 120, 24);
     toolbar.setBounds (0, getHeight() - kToolbarH, getWidth(), kToolbarH);
     rebuildTargets();
     applyLayout (false);
@@ -467,4 +475,63 @@ void CueRackAudioProcessorEditor::deleteRackFile (const juce::File& file)
 {
     file.deleteFile();
     syncToolbar();
+}
+
+//==============================================================================
+void CueRackAudioProcessorEditor::checkForUpdates()
+{
+    updateButton.setEnabled (false);
+    updateButton.setButtonText ("CHECKING...");
+
+    updateChecker.check ([this] (cue::UpdateChecker::Result r) { showUpdateResult (r); });
+}
+
+void CueRackAudioProcessorEditor::showUpdateResult (const cue::UpdateChecker::Result& r)
+{
+    updateButton.setEnabled (true);
+    updateButton.setButtonText ("v" + r.currentVersion);
+
+    using Icon = juce::MessageBoxIconType;
+
+    switch (r.status)
+    {
+        case cue::UpdateChecker::Status::updateAvailable:
+        {
+            const auto target = r.installerUrl.isNotEmpty() ? r.installerUrl
+                                                            : r.releasePageUrl;
+            updateButton.setButtonText ("UPDATE -> v" + r.latestVersion);
+
+            juce::NativeMessageBox::showYesNoBox (
+                Icon::InfoIcon,
+                "Update available",
+                "CUE RACK v" + r.latestVersion + " is available "
+                "(you have v" + r.currentVersion + ").\n\n"
+                "Download the installer now?",
+                this,
+                juce::ModalCallbackFunction::create ([target] (int result)
+                {
+                    if (result == 1)
+                        juce::URL (target).launchInDefaultBrowser();
+                }));
+            break;
+        }
+
+        case cue::UpdateChecker::Status::upToDate:
+            juce::NativeMessageBox::showMessageBoxAsync (
+                Icon::InfoIcon,
+                "You're up to date",
+                "CUE RACK v" + r.currentVersion + " is the latest version.",
+                this);
+            break;
+
+        case cue::UpdateChecker::Status::failed:
+        default:
+            juce::NativeMessageBox::showMessageBoxAsync (
+                Icon::WarningIcon,
+                "Update check failed",
+                r.message.isNotEmpty() ? r.message
+                                       : juce::String ("Could not check for updates."),
+                this);
+            break;
+    }
 }

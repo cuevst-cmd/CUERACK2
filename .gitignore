@@ -1,0 +1,21 @@
+# ── Build output ────────────────────────────────────────────────
+cmake-build-debug/
+cmake-build-release/
+build/
+*/CUERACK_artefacts/
+
+# ── Distribution artifacts (ship these via GitHub Releases, not git)
+dist/staging/
+dist/output/
+dist/*.pkg
+dist/*.zip
+*.pkg
+*.dmg
+
+# ── IDE / editor ────────────────────────────────────────────────
+.idea/
+.vscode/
+*.user
+
+# ── macOS ───────────────────────────────────────────────────────
+.DS_Store

@@ -27,9 +27,13 @@ BUILD_DIR="./cmake-build-release"
 ARTEFACTS_DIR="$BUILD_DIR/CUERACK_artefacts/Release"
 STAGING_DIR="./dist/staging"
 PKG_OUTPUT_DIR="./dist/output"
-PKG_NAME="CUERACK_Installer.pkg"
 PKG_IDENTIFIER="com.cue.cuerack.pkg"
-VERSION="0.1.0"
+
+# Single source of truth: read the version straight from CMakeLists.txt so the
+# installer, the binary, and the GitHub release tag can never drift apart.
+VERSION="$(sed -n 's/^project(CUERACK VERSION \([0-9.]*\).*/\1/p' CMakeLists.txt)"
+VERSION="${VERSION:-0.0.0}"
+PKG_NAME="CUERACK-${VERSION}.pkg"
 
 # Colors for terminal output
 GREEN='\033[0;32m'

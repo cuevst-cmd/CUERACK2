@@ -42,15 +42,25 @@ target_sources(CUERACK
         Source/UI/CueLookAndFeel.cpp
         Source/UI/ModulePanel.cpp
         Source/UI/RackToolbar.cpp
+        Source/UI/UpdateChecker.cpp
         Source/UI/VisualizerOrb.cpp)
 
 target_include_directories(CUERACK PRIVATE Source)
 
+# ------------------------------------------------------------------
+# In-app updater configuration.
+# CUERACK_VERSION is single-sourced from project(VERSION ...) above, so a
+# version bump in one place flows to the binary, the installer, and the
+# GitHub release the updater checks against.
+# ------------------------------------------------------------------
 target_compile_definitions(CUERACK
     PUBLIC
         JUCE_WEB_BROWSER=0
         JUCE_USE_CURL=0
-        JUCE_VST3_CAN_REPLACE_VST2=0)
+        JUCE_VST3_CAN_REPLACE_VST2=0
+        CUERACK_VERSION="${PROJECT_VERSION}"
+        CUERACK_GH_OWNER="cuevst-cmd"
+        CUERACK_GH_REPO="CUERACK2")
 
 target_link_libraries(CUERACK
     PRIVATE

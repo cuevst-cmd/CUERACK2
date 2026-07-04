@@ -41,3 +41,28 @@ Source/
 - Stepped knobs (EQ frequencies, comp ratio/attack/knee/thrust) mirror the API
   hardware switches. Drag any knob to see its value in a popup.
 - Patch cables are decorative (accent colours: orange/blue/green/purple).
+
+## Releasing updates
+
+The version lives in **one place**: `project(CUERACK VERSION x.y.z)` in
+`CMakeLists.txt`. It flows to the compiled binary (`CUERACK_VERSION`), the
+installer filename/version (`build_pkg.sh`), and the release tag.
+
+To ship an update:
+
+1. Bump `project(CUERACK VERSION ...)` in `CMakeLists.txt`, commit, and push.
+2. Run `./release.sh`. It builds Release, signs + notarizes the installer,
+   tags `vX.Y.Z`, pushes the tag, and creates a GitHub Release with
+   `CUERACK-X.Y.Z.pkg` attached.
+
+Requires the GitHub CLI (`brew install gh && gh auth login`) plus the signing
+certs / notary profile that `build_pkg.sh` already expects.
+
+## In-app updater
+
+The header's **v0.1.0 button** (top-right) checks GitHub for a newer release.
+`Source/UI/UpdateChecker.*` calls
+`api.github.com/repos/cuevst-cmd/CUERACK2/releases/latest`, compares the tag to
+the running build, and — if newer — offers to open the installer download.
+Nothing installs automatically; the user is sent to the signed `.pkg`. The repo
+owner/name are set via `CUERACK_GH_OWNER` / `CUERACK_GH_REPO` in `CMakeLists.txt`.
