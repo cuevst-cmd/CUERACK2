@@ -1,0 +1,10 @@
+{
+	"InstallScripts" : 
+	[
+		"/Users/jerryvolpe/Documents/CUERACK/cmake-build-release/juce-build/tools/cmake_install.cmake",
+		"/Users/jerryvolpe/Documents/CUERACK/cmake-build-release/juce-build/tools/modules/cmake_install.cmake",
+		"/Users/jerryvolpe/Documents/CUERACK/cmake-build-release/juce-build/tools/extras/Build/cmake_install.cmake",
+		"/Users/jerryvolpe/Documents/CUERACK/cmake-build-release/juce-build/tools/extras/Build/juceaide/cmake_install.cmake"
+	],
+	"Parallel" : false
+}

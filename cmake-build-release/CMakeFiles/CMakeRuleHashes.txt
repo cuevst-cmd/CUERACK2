@@ -1,0 +1,4 @@
+# Hashes of file build rules.
+508efc266323fe790fedc6e97a306885 CUERACK_artefacts/JuceLibraryCode/CUERACK_AU/PkgInfo
+15a39a3b4c683ba4f123e2f37e9bd09b CUERACK_artefacts/JuceLibraryCode/CUERACK_Standalone/PkgInfo
+1e97311992b64959e462327c20ba71d2 CUERACK_artefacts/JuceLibraryCode/CUERACK_VST3/PkgInfo

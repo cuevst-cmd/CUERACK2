@@ -1,0 +1,99 @@
+#pragma once
+
+#include "PluginProcessor.h"
+#include "UI/CueLookAndFeel.h"
+#include "UI/RackToolbar.h"
+#include "UI/Modules/EQPanel.h"
+#include "UI/Modules/CompressorPanel.h"
+#include "UI/Modules/LimiterPanel.h"
+#include "UI/Modules/MasterPanel.h"
+#include "UI/Modules/OrbPanel.h"
+#include "UI/Modules/DelayPanel.h"
+#include "UI/Modules/ReverbPanel.h"
+#include "UI/Modules/CrusherPanel.h"
+#include "UI/Modules/ImagerPanel.h"
+#include "UI/Modules/ModulationPanels.h"
+#include "UI/Modules/HalftimePanel.h"
+#include "UI/Modules/AmpPanel.h"
+
+//==============================================================================
+// Dynamic rack editor:
+//  - free-form resize; panels re-flow into a weighted two-row grid
+//  - drag any panel by its header to reorder (live animated preview)
+//  - remove panels with the header "x" (module powers off); unused panels
+//    live in the bottom toolbar as animated chips — click to restore
+//  - whole racks (params + arrangement) can be saved to disk from the
+//    toolbar and loaded/deleted from its RACKS section
+//  - panel order + hidden set persist inside the plugin state
+class CueRackAudioProcessorEditor final : public juce::AudioProcessorEditor,
+                                          private juce::Timer
+{
+public:
+    explicit CueRackAudioProcessorEditor (CueRackAudioProcessor&);
+    ~CueRackAudioProcessorEditor() override;
+
+    //==============================================================================
+    void paint (juce::Graphics&) override;
+    void resized() override;
+
+private:
+    void timerCallback() override;   // feeds the ORB with the output level
+
+    //==============================================================================
+    struct RackItem
+    {
+        juce::String id;
+        cue::ModulePanel* panel;
+        float weight;
+        const char* powerParam;      // nullptr = visual-only module
+        bool defaultHidden;          // starts life in the toolbar
+    };
+
+    RackItem* itemFor (const juce::String& id);
+    void wirePanel (RackItem&);
+
+    void loadArrangement();
+    void saveArrangement();
+    void syncToolbar();
+
+    void rebuildTargets();                       // window bounds -> slot rects
+    void applyLayout (bool animate);
+    void removePanel (const juce::String& id);
+    void restorePanel (const juce::String& id);
+    void updateDragPreview (juce::Point<int> desiredTopLeft, cue::ModulePanel&);
+
+    static juce::File racksDirectory();
+    void saveRack();
+    void loadRackFile (const juce::File&);
+    void deleteRackFile (const juce::File&);
+
+    //==============================================================================
+    CueRackAudioProcessor& processorRef;
+    cue::CueLookAndFeel lookAndFeel;
+
+    cue::EQPanel         eq;
+    cue::CompressorPanel comp;
+    cue::LimiterPanel    limiter;
+    cue::OrbPanel        cueOrb;
+    cue::MasterPanel     master;
+    cue::DelayPanel      delay;
+    cue::ReverbPanel     reverb;
+    cue::CrusherPanel    crusher;
+    cue::ImagerPanel     imager;
+    cue::ChorusPanel     chorusPanel;
+    cue::FlangerPanel    flangerPanel;
+    cue::FlangusPanel    flangusPanel;
+    cue::HalftimePanel   halftimePanel;
+    cue::AmpPanel        ampPanel;
+
+    cue::RackToolbar toolbar;
+
+    std::vector<RackItem> items;
+    juce::StringArray order, hidden;             // visible order + removed set
+    std::map<juce::String, juce::Rectangle<int>> targets;
+
+    cue::ModulePanel* draggedPanel = nullptr;
+    juce::ComponentAnimator animator;
+
+    JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR (CueRackAudioProcessorEditor)
+};
