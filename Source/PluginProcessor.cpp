@@ -90,6 +90,17 @@ void CueRackAudioProcessor::processBlock (juce::AudioBuffer<float>& buffer,
 
     using namespace cue::pid;
 
+    // ---- host transport (tempo + time signature) --------------------------
+    double bpm = 120.0, beatsPerBar = 4.0;
+    if (auto* ph = getPlayHead())
+        if (auto pos = ph->getPosition())
+        {
+            if (auto hostBpm = pos->getBpm())
+                bpm = *hostBpm;
+            if (auto ts = pos->getTimeSignature())
+                beatsPerBar = juce::jmax (1, ts->numerator);
+        }
+
     // ---- input trim -------------------------------------------------------
     inGain.setTargetValue (juce::Decibels::decibelsToGain (pv (masterIn)));
     inGain.applyGain (buffer, n);
@@ -124,7 +135,8 @@ void CueRackAudioProcessor::processBlock (juce::AudioBuffer<float>& buffer,
     // ---- Halftime ---------------------------------------------------------------
     if (pv (htOn) > 0.5f)
     {
-        halftime.setParams (pv (htWindow), pv (htSmooth), (int) pv (htSpeed), pv (htMix) * 0.01f);
+        halftime.setParams (pv (htWindow), pv (htSmooth), (int) pv (htSpeed), pv (htMix) * 0.01f,
+                            pv (htSync) > 0.5f, (int) pv (htBars), bpm, beatsPerBar);
         halftime.process (buffer);
     }
 
@@ -161,12 +173,6 @@ void CueRackAudioProcessor::processBlock (juce::AudioBuffer<float>& buffer,
     // ---- Tape delay -----------------------------------------------------------
     if (pv (dlyOn) > 0.5f)
     {
-        double bpm = 120.0;
-        if (auto* ph = getPlayHead())
-            if (auto pos = ph->getPosition())
-                if (auto hostBpm = pos->getBpm())
-                    bpm = *hostBpm;
-
         delay.setParams (pv (dlyTime), pv (dlySync) > 0.5f, (int) pv (dlyDiv), bpm,
                          pv (dlyFeedback) * 0.01f, pv (dlyTone),
                          pv (dlyPingPong) > 0.5f, pv (dlyMix) * 0.01f);
@@ -189,7 +195,8 @@ void CueRackAudioProcessor::processBlock (juce::AudioBuffer<float>& buffer,
     }
 
     // ---- Limiter (delay always runs -> constant host latency) --------------------
-    limiter.setParams (pv (limGain), pv (limCeiling), pv (limRelease));
+    limiter.setParams (pv (limGain), pv (limCeiling), pv (limRelease),
+                       pv (limAutoRel) > 0.5f, pv (limTruePeak) > 0.5f);
     if (pv (limOn) > 0.5f)
         limiter.process (buffer);
     else

@@ -83,6 +83,23 @@ ModulePanel::ModulePanel (juce::AudioProcessorValueTreeState& state,
 }
 
 //==============================================================================
+void ModulePanel::refreshColours()
+{
+    // Foundation colours moved with the theme; re-apply everything this panel's
+    // widgets cached at construction time. Accents are theme-invariant.
+    for (auto& [label, bright] : themedLabels)
+        if (label != nullptr)
+            label->setColour (juce::Label::textColourId,
+                              bright ? colours::cream : colours::creamDim);
+
+    power.onColour = accent;
+    for (auto& s : sliders)
+        s->setColour (juce::Slider::thumbColourId, accent);
+
+    repaint();
+}
+
+//==============================================================================
 // Header strip = drag handle for reordering the rack
 void ModulePanel::mouseDown (const juce::MouseEvent& e)
 {
@@ -154,7 +171,7 @@ void ModulePanel::paint (juce::Graphics& g)
     drawScrew (g, 9.0f, b.getHeight() - 9.0f);
     drawScrew (g, b.getWidth() - 9.0f, b.getHeight() - 9.0f);
 
-    g.setColour (accent);
+    g.setColour (themedTitleColour (accent));
     g.setFont (monoFont (20.0f, true));
     g.drawText (title.toUpperCase(), 22, 6, juce::jmax (0, getWidth() - 88), 26,
                 juce::Justification::centredLeft, false);
@@ -209,6 +226,7 @@ juce::Slider& ModulePanel::makeSlider (const char* paramID, const juce::String& 
         slider->setDoubleClickReturnValue (true, (double) p->convertFrom0to1 (p->getDefaultValue()));
 
     labelFor[slider.get()] = label.get();
+    themedLabels.push_back ({ label.get(), false });   // dim, follows theme
     ownedLabels.push_back (std::move (label));
     sliders.push_back (std::move (slider));
     return *sliders.back();
@@ -279,6 +297,7 @@ juce::Label& ModulePanel::addStatic (const juce::String& text, float fontHeight,
     label->setJustificationType (juce::Justification::centred);
     label->setInterceptsMouseClicks (false, false);
     addAndMakeVisible (*label);
+    themedLabels.push_back ({ label.get(), bright });
     ownedLabels.push_back (std::move (label));
     return *ownedLabels.back();
 }

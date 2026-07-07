@@ -59,6 +59,10 @@ namespace cue
 
         juce::Colour getAccent() const            { return accent; }
 
+        // Re-apply theme-dependent colours cached by this panel's widgets after
+        // cue::applyTheme(). Base handles owned labels; overrides call through.
+        virtual void refreshColours();
+
     protected:
         virtual void layoutContent (juce::Rectangle<int> area)               = 0;
         virtual void paintContent (juce::Graphics&, juce::Rectangle<int>)    {}
@@ -108,6 +112,8 @@ namespace cue
 
         std::vector<std::unique_ptr<juce::Slider>> sliders;
         std::vector<std::unique_ptr<juce::Label>> ownedLabels;
+        // Labels whose text colour follows the theme; bool = bright (cream) vs dim.
+        std::vector<std::pair<juce::Label*, bool>> themedLabels;
         std::map<juce::Slider*, juce::Label*> labelFor;
         std::vector<std::unique_ptr<juce::AudioProcessorValueTreeState::SliderAttachment>> sliderAttachments;
         std::vector<std::unique_ptr<juce::ToggleButton>> toggles;

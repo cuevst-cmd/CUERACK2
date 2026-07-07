@@ -106,21 +106,26 @@ namespace cue
     private:
         juce::Slider& speed  { addChoiceKnob (pid::htSpeed, "SPEED", halftimeSpeeds) };
         juce::Slider& window { addKnob (pid::htWindow, "WINDOW", " MS", 0) };
+        juce::Slider& bars   { addChoiceKnob (pid::htBars, "BARS", halftimeBars) };
         juce::Slider& smooth { addKnob (pid::htSmooth, "SMOOTH", " MS", 1) };
         juce::Slider& mix    { addKnob (pid::htMix, "MIX", " %", 0) };
+        juce::ToggleButton& sync { addToggle (pid::htSync, "SYNC") };
 
         HalftimeViz viz { apvts };
 
         void layoutContent (juce::Rectangle<int> area) override
         {
-            viz.setBounds (area.removeFromTop (juce::jmax (44, area.getHeight() - 200)));
+            viz.setBounds (area.removeFromTop (juce::jmax (40, area.getHeight() - 210)));
+            sync.setBounds (area.removeFromTop (20).reduced (6, 0));
+
             auto row1 = area.removeFromTop (area.getHeight() / 2);
-            const int c2 = row1.getWidth() / 2;
-            placeKnob (speed,  row1.removeFromLeft (c2), 52);
-            placeKnob (window, row1, 52);
+            const int c3 = row1.getWidth() / 3;
+            placeKnob (speed,  row1.removeFromLeft (c3), 48);
+            placeKnob (window, row1.removeFromLeft (c3), 48);
+            placeKnob (bars,   row1, 48);
             const int c2b = area.getWidth() / 2;
-            placeKnob (smooth, area.removeFromLeft (c2b), 52);
-            placeKnob (mix,    area, 52);
+            placeKnob (smooth, area.removeFromLeft (c2b), 48);
+            placeKnob (mix,    area, 48);
         }
 
         JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR (HalftimePanel)

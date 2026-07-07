@@ -8,8 +8,12 @@ Signal chain: `IN > EQ > COMP > CRUSH > DELAY > REVERB > IMAGER > LIMITER > OUT`
 
 The dynamics modules emulate API hardware behavior (2500-style compressor
 with Thrust and FF/FB modes, 550B-style proportional-Q EQ, shared 2520 +
-transformer "IronStage" saturation) — see `docs/API_SOUND_RESEARCH.md`.
-DSP lives in `Source/DSP/`.
+transformer "IronStage" saturation) — see `docs/API_SOUND_RESEARCH.md`. The
+LIMITER is a multiband maximizer in the spirit of the Waves L3: a 4-band
+allpass-compensated Linkwitz-Riley split feeds per-band look-ahead brickwalls,
+summed into a true-peak-aware final brickwall, with an ARC-style auto release
+(AUTO) and inter-sample-peak ceiling (TP) — see
+`docs/L3_LIMITER_RESEARCH.md`. DSP lives in `Source/DSP/`.
 
 ## Building
 
@@ -82,10 +86,18 @@ Source/
 
 ## UI notes
 
-- Fixed 1180x840 design canvas, uniformly scaled; window resizes at a locked
-  aspect ratio (75%–200%).
+- **Light / dark themes.** The header **LIGHT/DARK** button swaps a warm-paper
+  light theme and the original charcoal dark theme. The choice persists inside
+  the plugin state (`uiTheme`). Foundation colours live in `cue::colours` and
+  are swapped at runtime by `cue::applyTheme()`; module accent hues are
+  theme-invariant so each panel keeps its identity.
+- Modules (MASTER included) re-flow into a weighted two-row grid; drag a panel
+  header to reorder, or remove it with the header "x" (it parks in the bottom
+  toolbar as a chip).
 - Stepped knobs (EQ frequencies, comp ratio/attack/knee/thrust) mirror the API
   hardware switches. Drag any knob to see its value in a popup.
+- HALFTIME can tempo-sync its grain window to the host in bars (SYNC + BARS:
+  1/2, 1, 2, 4, 8); unsynced it uses the WINDOW ms knob.
 - Patch cables are decorative (accent colours: orange/blue/green/purple).
 
 ## Releasing updates

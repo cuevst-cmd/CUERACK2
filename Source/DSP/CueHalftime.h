@@ -15,16 +15,20 @@ namespace cue::dsp
     // zero added latency, tempo-agnostic.
     //
     // WINDOW = replay chunk length, SMOOTH = crossfade time, SPEED = 1/2 or
-    // 1/4, MIX = dry/wet.
+    // 1/4, MIX = dry/wet. When SYNC is on, the window length is derived from
+    // the host tempo in bars (1/2, 1, 2, 4, 8) instead of the WINDOW ms knob.
     // ========================================================================
     class CueHalftime
     {
     public:
+        static constexpr double kMaxWindowSec = 12.0;   // bounds the synced grain
+
         void prepare (const juce::dsp::ProcessSpec& spec)
         {
             sr  = spec.sampleRate;
             nCh = juce::jmin (2, (int) spec.numChannels);
-            bufLen = juce::jmax (1, (int) std::ceil (sr * 5.0));
+            // hold the largest possible grain (up to 8 bars, clamped) + margin
+            bufLen = juce::jmax (1, (int) std::ceil (sr * (kMaxWindowSec + 1.0)));
             ring.setSize (2, bufLen);
             reset();
         }
@@ -40,10 +44,29 @@ namespace cue::dsp
             fadeTotal = fadeRemaining = 0;
         }
 
-        void setParams (float windowMs, float smoothMs, int speedIdx, float mix01)
+        // barsIdx indexes { 1/2, 1, 2, 4, 8 } bars; beatsPerBar = time-sig
+        // numerator; bpm from the host. When sync is off, windowMs is used.
+        void setParams (float windowMs, float smoothMs, int speedIdx, float mix01,
+                        bool sync = false, int barsIdx = 1, double bpm = 120.0,
+                        double beatsPerBar = 4.0)
         {
-            pendingWindow = juce::jmax (16, (int) std::round (sr * juce::jlimit (40.0f, 1200.0f, windowMs) * 0.001));
+            double windowSamples;
+            if (sync)
+            {
+                static constexpr double barMult[] { 0.5, 1.0, 2.0, 4.0, 8.0 };
+                const auto bars   = barMult[juce::jlimit (0, 4, barsIdx)];
+                const auto secs   = bars * beatsPerBar * (60.0 / juce::jmax (20.0, bpm));
+                windowSamples = sr * juce::jmin (kMaxWindowSec, secs);
+            }
+            else
+            {
+                windowSamples = sr * juce::jlimit (40.0f, 1200.0f, windowMs) * 0.001;
+            }
+
             pendingFade   = juce::jmax (8,  (int) std::round (sr * juce::jlimit (1.0f, 100.0f, smoothMs) * 0.001));
+            // never let the reader lap the writer: cap to the ring minus margin
+            const auto maxWin = bufLen - pendingFade - 16;
+            pendingWindow = juce::jlimit (16, juce::jmax (16, maxWin), (int) std::round (windowSamples));
             pendingSpeed  = speedIdx == 1 ? 0.25 : 0.5;
             mix           = juce::jlimit (0.0f, 1.0f, mix01);
         }

@@ -27,12 +27,16 @@ CueRackAudioProcessorEditor::CueRackAudioProcessorEditor (CueRackAudioProcessor&
       halftimePanel (p.apvts),
       ampPanel     (p.apvts)
 {
+    // restore the saved theme before any component paints
+    if (processorRef.apvts.state.getProperty ("uiTheme").toString() == "light")
+        cue::applyTheme (cue::Theme::light);
+
     setLookAndFeel (&lookAndFeel);
 
     // id, panel, layout weight, power param, starts-in-toolbar.
     // Default rack: EQ | COMP | LIMITER | CUE on top,
     //               TAPE DELAY | REVERB | CRUSHER | IMAGER | MASTER below,
-    //               CHORUS / FLANGER / FLANGUS waiting in the toolbar.
+    //               CHORUS / FLANGER / FLANGUS / HALF / AMP waiting in the toolbar.
     items = { { "EQ",      &eq,           380.0f, cue::pid::eqOn,    false },
               { "COMP",    &comp,         300.0f, cue::pid::compOn,  false },
               { "LIM",     &limiter,      165.0f, cue::pid::limOn,   false },
@@ -71,9 +75,18 @@ CueRackAudioProcessorEditor::CueRackAudioProcessorEditor (CueRackAudioProcessor&
     updateButton.onClick = [this] { checkForUpdates(); };
     addAndMakeVisible (updateButton);
 
+    // ---- light / dark theme toggle ---------------------------------------
+    themeButton.setButtonText (cue::isLight() ? "LIGHT" : "DARK");
+    themeButton.setTooltip ("Switch between light and dark themes");
+    themeButton.setColour (juce::TextButton::buttonColourId, cue::colours::panel);
+    themeButton.setColour (juce::TextButton::textColourOffId, cue::colours::creamDim);
+    themeButton.onClick = [this] { toggleTheme(); };
+    addAndMakeVisible (themeButton);
+
     // ---- live meters + scopes --------------------------------------------
     comp.setGRSource      ([this] { return processorRef.getCompGainReductionDb(); });
-    limiter.setGRSource   ([this] { return processorRef.getLimiterGainReductionDb(); });
+    limiter.setBandGRSource ([this] (int b) { return processorRef.getLimiterBandGRDb (b); },
+                             processorRef.getLimiterNumBands());
     imager.setLevelSource ([this]
     {
         return juce::Point<float> (processorRef.getMidLevel(), processorRef.getSideLevel());
@@ -85,6 +98,7 @@ CueRackAudioProcessorEditor::CueRackAudioProcessorEditor (CueRackAudioProcessor&
     setResizeLimits (920, 700, 2800, 1950);
     setSize (1180, 900);
 
+    applyThemeToUi();   // make sure a restored light theme skins everything
     startTimerHz (30);
 }
 
@@ -135,7 +149,9 @@ void CueRackAudioProcessorEditor::paint (juce::Graphics& g)
 void CueRackAudioProcessorEditor::resized()
 {
     animator.cancelAllAnimations (false);
-    updateButton.setBounds (getWidth() - 120 - kMargin, (kHeaderH - 24) / 2, 120, 24);
+    const int by = (kHeaderH - 24) / 2;
+    updateButton.setBounds (getWidth() - 120 - kMargin, by, 120, 24);
+    themeButton.setBounds (getWidth() - 120 - kMargin - 66, by, 60, 24);
     toolbar.setBounds (0, getHeight() - kToolbarH, getWidth(), kToolbarH);
     rebuildTargets();
     applyLayout (false);
@@ -534,4 +550,34 @@ void CueRackAudioProcessorEditor::showUpdateResult (const cue::UpdateChecker::Re
                 this);
             break;
     }
+}
+
+//==============================================================================
+void CueRackAudioProcessorEditor::toggleTheme()
+{
+    cue::applyTheme (cue::isLight() ? cue::Theme::dark : cue::Theme::light);
+    processorRef.apvts.state.setProperty ("uiTheme", cue::isLight() ? "light" : "dark", nullptr);
+    applyThemeToUi();
+}
+
+void CueRackAudioProcessorEditor::applyThemeToUi()
+{
+    // 1) foundation colours already swapped by applyTheme(); refresh everything
+    //    that cached one at construction time.
+    lookAndFeel.refreshColours();
+    for (auto& item : items)
+        item.panel->refreshColours();
+    master.refreshColours();
+
+    // 2) re-skin the header buttons (their colours are set explicitly)
+    for (auto* b : { &updateButton, &themeButton })
+    {
+        b->setColour (juce::TextButton::buttonColourId, cue::colours::panel);
+        b->setColour (juce::TextButton::textColourOffId, cue::colours::creamDim);
+    }
+    themeButton.setButtonText (cue::isLight() ? "LIGHT" : "DARK");
+
+    // 3) notify the whole tree (toolbar chips, orb, panels) + repaint
+    sendLookAndFeelChange();
+    repaint();
 }

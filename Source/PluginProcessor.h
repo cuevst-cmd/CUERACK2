@@ -59,6 +59,8 @@ public:
     float getOutputLevel() const            { return outputLevel.load(); }
     float getCompGainReductionDb() const    { return comp.getGainReductionDb(); }
     float getLimiterGainReductionDb() const { return limiter.getGainReductionDb(); }
+    int   getLimiterNumBands() const        { return limiter.getNumBands(); }
+    float getLimiterBandGRDb (int b) const  { return limiter.getBandGainReductionDb (b); }
     float getMidLevel() const               { return midLevel.load(); }
     float getSideLevel() const              { return sideLevel.load(); }
     cue::dsp::MasterMeters readMasterMeters()   { return meterProbe.read(); }

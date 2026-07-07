@@ -37,11 +37,13 @@ namespace cue::pid
     inline constexpr auto compMakeup  = "comp_makeup";
     inline constexpr auto compMix     = "comp_mix";
 
-    // Limiter
+    // Limiter (multiband, L3-style)
     inline constexpr auto limOn       = "lim_on";
     inline constexpr auto limGain     = "lim_gain";
     inline constexpr auto limCeiling  = "lim_ceiling";
     inline constexpr auto limRelease  = "lim_release";
+    inline constexpr auto limAutoRel  = "lim_autorel";   // ARC auto-release
+    inline constexpr auto limTruePeak = "lim_truepeak";  // inter-sample peak ceiling
 
     // Reverb
     inline constexpr auto revOn       = "rev_on";
@@ -97,6 +99,8 @@ namespace cue::pid
     inline constexpr auto htWindow    = "ht_window";
     inline constexpr auto htSmooth    = "ht_smooth";
     inline constexpr auto htMix       = "ht_mix";
+    inline constexpr auto htSync      = "ht_sync";      // tempo-sync the grain window
+    inline constexpr auto htBars      = "ht_bars";      // window length in bars when synced
 
     // Guitar amp
     inline constexpr auto ampOn       = "amp_on";
@@ -134,6 +138,7 @@ namespace cue
     inline const juce::StringArray compTypes    { "NEW", "OLD" };                                       // FF / FB
     inline const juce::StringArray delayDivs    { "1/1", "1/2", "1/4", "1/4.", "1/4T", "1/8", "1/8.", "1/8T", "1/16" };
     inline const juce::StringArray halftimeSpeeds { "1/2X", "1/4X" };
+    inline const juce::StringArray halftimeBars  { "1/2", "1", "2", "4", "8" };   // bars, when synced
 
     // Voicings after famous amplifiers (evocative, not trademarked)
     inline const juce::StringArray ampPresets { "JZ CLEAN", "TWEED 57", "BASS 59",
@@ -180,11 +185,13 @@ namespace cue
                     std::make_unique<P>  (ParameterID { pid::compMakeup, 1 },  "Comp Makeup",  Range (-6.0f, 24.0f, 0.1f), 0.0f, dB),
                     std::make_unique<P>  (ParameterID { pid::compMix, 1 },     "Comp Mix",     Range (0.0f, 100.0f, 1.0f), 100.0f, pct));
 
-        // -------------------------------------------------- Limiter
-        layout.add (std::make_unique<Pb> (ParameterID { pid::limOn, 1 },      "Limiter On", false),
-                    std::make_unique<P>  (ParameterID { pid::limGain, 1 },    "Limiter Gain",    Range (0.0f, 24.0f, 0.1f), 0.0f, dB),
-                    std::make_unique<P>  (ParameterID { pid::limCeiling, 1 }, "Limiter Ceiling", Range (-20.0f, 0.0f, 0.1f), -0.3f, dB),
-                    std::make_unique<P>  (ParameterID { pid::limRelease, 1 }, "Limiter Release", Range (1.0f, 1000.0f, 1.0f, 0.4f), 100.0f, ms));
+        // -------------------------------------------------- Limiter (multiband, L3-style)
+        layout.add (std::make_unique<Pb> (ParameterID { pid::limOn, 1 },       "Limiter On", false),
+                    std::make_unique<P>  (ParameterID { pid::limGain, 1 },     "Limiter Gain",    Range (0.0f, 24.0f, 0.1f), 0.0f, dB),
+                    std::make_unique<P>  (ParameterID { pid::limCeiling, 1 },  "Limiter Ceiling", Range (-20.0f, 0.0f, 0.1f), -0.3f, dB),
+                    std::make_unique<P>  (ParameterID { pid::limRelease, 1 },  "Limiter Release", Range (1.0f, 1000.0f, 1.0f, 0.4f), 100.0f, ms),
+                    std::make_unique<Pb> (ParameterID { pid::limAutoRel, 1 },  "Limiter Auto Release", true),
+                    std::make_unique<Pb> (ParameterID { pid::limTruePeak, 1 }, "Limiter True Peak",    true));
 
         // -------------------------------------------------- Reverb
         layout.add (std::make_unique<Pb> (ParameterID { pid::revOn, 1 },       "Reverb On", false),
@@ -239,7 +246,9 @@ namespace cue
                     std::make_unique<Pc> (ParameterID { pid::htSpeed, 1 },  "Halftime Speed", halftimeSpeeds, 0),
                     std::make_unique<P>  (ParameterID { pid::htWindow, 1 }, "Halftime Window", Range (80.0f, 1000.0f, 1.0f, 0.5f), 350.0f, ms),
                     std::make_unique<P>  (ParameterID { pid::htSmooth, 1 }, "Halftime Smooth", Range (2.0f, 80.0f, 0.5f), 20.0f, ms),
-                    std::make_unique<P>  (ParameterID { pid::htMix, 1 },    "Halftime Mix",    Range (0.0f, 100.0f, 1.0f), 100.0f, pct));
+                    std::make_unique<P>  (ParameterID { pid::htMix, 1 },    "Halftime Mix",    Range (0.0f, 100.0f, 1.0f), 100.0f, pct),
+                    std::make_unique<Pb> (ParameterID { pid::htSync, 1 },   "Halftime Sync", false),
+                    std::make_unique<Pc> (ParameterID { pid::htBars, 1 },   "Halftime Bars", halftimeBars, 1));
 
         // -------------------------------------------------- Guitar amp (off + toolbar by default)
         layout.add (std::make_unique<Pb> (ParameterID { pid::ampOn, 1 },     "Amp On", false),

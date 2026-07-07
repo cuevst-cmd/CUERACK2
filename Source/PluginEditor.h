@@ -71,6 +71,9 @@ private:
     void checkForUpdates();
     void showUpdateResult (const cue::UpdateChecker::Result&);
 
+    void applyThemeToUi();     // re-skin everything after a theme swap
+    void toggleTheme();
+
     //==============================================================================
     CueRackAudioProcessor& processorRef;
     cue::CueLookAndFeel lookAndFeel;
@@ -93,6 +96,7 @@ private:
     cue::RackToolbar toolbar;
 
     juce::TextButton updateButton { "v" CUERACK_VERSION };
+    juce::TextButton themeButton { "DARK" };
     cue::UpdateChecker updateChecker;
 
     std::vector<RackItem> items;

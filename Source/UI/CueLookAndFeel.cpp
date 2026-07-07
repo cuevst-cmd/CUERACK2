@@ -15,6 +15,11 @@ juce::Font monoFont (float height, bool bold)
 
 CueLookAndFeel::CueLookAndFeel()
 {
+    refreshColours();
+}
+
+void CueLookAndFeel::refreshColours()
+{
     setColour (juce::Slider::thumbColourId, colours::cream);   // knob/cap body; panels tint per-module
     setColour (juce::Slider::textBoxTextColourId, colours::cream);
     setColour (juce::Slider::textBoxOutlineColourId, juce::Colours::transparentBlack);
@@ -143,7 +148,7 @@ void CueLookAndFeel::drawToggleButton (juce::Graphics& g, juce::ToggleButton& b,
 
     if (on)
     {
-        g.setColour (cream);
+        g.setColour (enabled ? colours::chip : colours::chip.withAlpha (0.35f));
         g.fillRoundedRectangle (box, 2.5f);
         g.setColour (colours::dark);
         g.fillEllipse (box.reduced (4.2f));
