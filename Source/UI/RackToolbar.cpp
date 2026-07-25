@@ -15,23 +15,43 @@ public:
         setRepaintsOnMouseActivity (true);
     }
 
+    void tick()
+    {
+        const auto target = isMouseOverOrDragging() ? 1.0f : 0.0f;
+        const auto next = hover + (target - hover) * 0.22f;
+        if (std::abs (next - hover) > 0.001f)
+        {
+            hover = next;
+            repaint();
+        }
+    }
+
     void paint (juce::Graphics& g) override
     {
         if (getWidth() <= 2 || getHeight() <= 2)
             return;
 
-        const auto r = getLocalBounds().toFloat().reduced (1.0f);
-        g.setColour (isMouseOver() ? colours::panelHi : colours::panel);
-        g.fillRoundedRectangle (r, 4.0f);
-        g.setColour (isMouseOver() ? colour : colours::line);
-        g.drawRoundedRectangle (r, 4.0f, 1.0f);
+        const auto lift = hover * 1.5f;
+        const auto r = getLocalBounds().toFloat().reduced (1.0f).translated (0.0f, -lift);
+        const auto foreground = colour.interpolatedWith (juce::Colours::white, 0.12f);
+        juce::DropShadow (juce::Colours::black.withAlpha (0.42f + hover * 0.18f),
+                          8 + juce::roundToInt (hover * 3.0f), { 0, 3 })
+            .drawForRectangle (g, r.getSmallestIntegerContainer());
+        juce::ColourGradient fill (juce::Colour (0xff252e3b).interpolatedWith (colour, 0.04f + hover * 0.10f),
+                                   r.getX(), r.getY(),
+                                   juce::Colour (0xff080b11).interpolatedWith (colour, 0.02f + hover * 0.05f),
+                                   r.getX(), r.getBottom(), false);
+        g.setGradientFill (fill);
+        g.fillRoundedRectangle (r, 14.0f);
+        g.setColour (foreground.withAlpha (0.20f + hover * 0.62f));
+        g.drawRoundedRectangle (r.reduced (0.5f), 13.5f, 1.0f);
 
-        drawModuleIcon (g, id, { r.getX(), r.getY() + 2.0f, r.getWidth(), 22.0f },
-                        toolbar.phase, colour);
+        drawModuleIcon (g, id, { r.getX(), r.getY() + 4.0f, r.getWidth(), 34.0f },
+                        toolbar.phase, foreground);
 
-        g.setColour (isMouseOver() ? colour : colours::creamDim);
-        g.setFont (monoFont (8.5f));
-        g.drawText (id, getLocalBounds().removeFromBottom (13),
+        g.setColour (juce::Colours::white.withAlpha (0.66f + hover * 0.34f));
+        g.setFont (uiFont (10.5f, true));
+        g.drawText (id, getLocalBounds().removeFromBottom (20),
                     juce::Justification::centred, false);
     }
 
@@ -44,6 +64,7 @@ public:
     RackToolbar& toolbar;
     juce::String id;
     juce::Colour colour;
+    float hover = 0.0f;
 };
 
 //==============================================================================
@@ -55,19 +76,37 @@ public:
         setRepaintsOnMouseActivity (true);
     }
 
+    void tick()
+    {
+        const auto target = isMouseOverOrDragging() ? 1.0f : 0.0f;
+        const auto next = hover + (target - hover) * 0.22f;
+        if (std::abs (next - hover) > 0.001f)
+        {
+            hover = next;
+            repaint();
+        }
+    }
+
     void paint (juce::Graphics& g) override
     {
         if (getWidth() <= 2 || getHeight() <= 2)
             return;
 
-        const auto r = getLocalBounds().toFloat().reduced (1.0f);
-        g.setColour (isMouseOver() ? colours::panelHi : colours::panel);
-        g.fillRoundedRectangle (r, 4.0f);
-        g.setColour (isMouseOver() ? colours::cueSand : colours::line);
-        g.drawRoundedRectangle (r, 4.0f, 1.0f);
+        const auto lift = hover * 1.5f;
+        const auto r = getLocalBounds().toFloat().reduced (1.0f).translated (0.0f, -lift);
+        juce::DropShadow (juce::Colours::black.withAlpha (0.42f + hover * 0.18f),
+                          8 + juce::roundToInt (hover * 3.0f), { 0, 3 })
+            .drawForRectangle (g, r.getSmallestIntegerContainer());
+        juce::ColourGradient fill (juce::Colour (0xff252e3b).interpolatedWith (colours::cueYellow, 0.04f + hover * 0.08f),
+                                   r.getX(), r.getY(), juce::Colour (0xff080b11),
+                                   r.getX(), r.getBottom(), false);
+        g.setGradientFill (fill);
+        g.fillRoundedRectangle (r, 14.0f);
+        g.setColour (colours::cueYellow.withAlpha (0.18f + hover * 0.62f));
+        g.drawRoundedRectangle (r.reduced (0.5f), 13.5f, 1.0f);
 
         // little rack glyph
-        g.setColour (colours::cueSand.withAlpha (isMouseOver() ? 1.0f : 0.7f));
+        g.setColour (colours::cueYellow.withAlpha (0.68f + hover * 0.32f));
         const auto gx = r.getCentreX() - 8.0f;
         for (int i = 0; i < 2; ++i)
             for (int j = 0; j < 2; ++j)
@@ -75,10 +114,10 @@ public:
                                                     r.getY() + 5.0f + (float) i * 8.0f,
                                                     7.0f, 6.0f), 1.2f);
 
-        g.setColour (isMouseOver() ? colours::cream : colours::creamDim);
-        g.setFont (monoFont (8.5f));
+        g.setColour (juce::Colours::white.withAlpha (0.66f + hover * 0.34f));
+        g.setFont (uiFont (10.0f, true));
         g.drawText (file.getFileNameWithoutExtension(),
-                    getLocalBounds().removeFromBottom (13),
+                    getLocalBounds().removeFromBottom (20),
                     juce::Justification::centred, false);
     }
 
@@ -107,6 +146,7 @@ public:
 
     RackToolbar& toolbar;
     juce::File file;
+    float hover = 0.0f;
 };
 
 //==============================================================================
@@ -115,23 +155,40 @@ class RackToolbar::SaveChip final : public juce::Component
 public:
     explicit SaveChip (RackToolbar& t) : toolbar (t)   { setRepaintsOnMouseActivity (true); }
 
+    void tick()
+    {
+        const auto target = isMouseOverOrDragging() ? 1.0f : 0.0f;
+        const auto next = hover + (target - hover) * 0.22f;
+        if (std::abs (next - hover) > 0.001f)
+        {
+            hover = next;
+            repaint();
+        }
+    }
+
     void paint (juce::Graphics& g) override
     {
         if (getWidth() <= 2 || getHeight() <= 2)
             return;
 
-        const auto r = getLocalBounds().toFloat().reduced (1.0f);
-        g.setColour (isMouseOver() ? colours::panelHi : colours::panel);
-        g.fillRoundedRectangle (r, 4.0f);
-        g.setColour (isMouseOver() ? colours::cream : colours::creamDim);
-        g.drawRoundedRectangle (r, 4.0f, 1.0f);
+        const auto lift = hover * 1.5f;
+        const auto r = getLocalBounds().toFloat().reduced (1.0f).translated (0.0f, -lift);
+        juce::DropShadow (juce::Colours::black.withAlpha (0.42f + hover * 0.18f),
+                          8 + juce::roundToInt (hover * 3.0f), { 0, 3 })
+            .drawForRectangle (g, r.getSmallestIntegerContainer());
+        juce::ColourGradient fill (juce::Colour (0xff252e3b), r.getX(), r.getY(),
+                                   juce::Colour (0xff080b11), r.getX(), r.getBottom(), false);
+        g.setGradientFill (fill);
+        g.fillRoundedRectangle (r, 14.0f);
+        g.setColour (juce::Colours::white.withAlpha (0.20f + hover * 0.55f));
+        g.drawRoundedRectangle (r.reduced (0.5f), 13.5f, 1.0f);
 
-        const auto c = juce::Point<float> (r.getCentreX(), r.getY() + 12.0f);
-        g.drawLine (c.x - 5.0f, c.y, c.x + 5.0f, c.y, 1.6f);
-        g.drawLine (c.x, c.y - 5.0f, c.x, c.y + 5.0f, 1.6f);
+        const auto c = juce::Point<float> (r.getCentreX(), r.getY() + 21.0f);
+        g.drawLine (c.x - 7.0f, c.y, c.x + 7.0f, c.y, 1.8f);
+        g.drawLine (c.x, c.y - 7.0f, c.x, c.y + 7.0f, 1.8f);
 
-        g.setFont (monoFont (8.5f));
-        g.drawText ("SAVE RACK", getLocalBounds().removeFromBottom (13),
+        g.setFont (uiFont (10.0f, true));
+        g.drawText ("SAVE RACK", getLocalBounds().removeFromBottom (20),
                     juce::Justification::centred, false);
     }
 
@@ -142,6 +199,7 @@ public:
     }
 
     RackToolbar& toolbar;
+    float hover = 0.0f;
 };
 
 //==============================================================================
@@ -161,7 +219,13 @@ void RackToolbar::timerCallback()
     phase += 1.0f / 24.0f;
 
     for (auto* chip : moduleChips)
+    {
+        chip->tick();
         chip->repaint();
+    }
+    for (auto* chip : rackChips)
+        chip->tick();
+    saveChip->tick();
 }
 
 void RackToolbar::setUnusedPanels (const std::vector<ModuleEntry>& entries)
@@ -184,23 +248,23 @@ void RackToolbar::setRackFiles (const juce::Array<juce::File>& files)
 
 void RackToolbar::resized()
 {
-    auto r = getLocalBounds().reduced (8, 5);
+    auto r = getLocalBounds().reduced (10, 7);
 
     // racks grow from the right
-    saveChip->setBounds (r.removeFromRight (72));
-    r.removeFromRight (4);
+    saveChip->setBounds (r.removeFromRight (96));
+    r.removeFromRight (6);
     for (auto* chip : rackChips)
     {
-        chip->setBounds (r.removeFromRight (76));
-        r.removeFromRight (4);
+        chip->setBounds (r.removeFromRight (104));
+        r.removeFromRight (6);
     }
 
     // unused modules from the left (after the section label)
-    r.removeFromLeft (58);
+    r.removeFromLeft (72);
     for (auto* chip : moduleChips)
     {
-        chip->setBounds (r.removeFromLeft (74));
-        r.removeFromLeft (4);
+        chip->setBounds (r.removeFromLeft (96));
+        r.removeFromLeft (6);
     }
 }
 
@@ -209,20 +273,26 @@ void RackToolbar::paint (juce::Graphics& g)
     if (getWidth() <= 0 || getHeight() <= 0)
         return;
 
-    g.fillAll (colours::bg.darker (0.25f));
-    g.setColour (colours::line);
+    const auto bounds = getLocalBounds().toFloat();
+    juce::ColourGradient dock (juce::Colour (0xff161d28).withAlpha (0.98f),
+                               bounds.getX(), bounds.getY(),
+                               juce::Colour (0xff080b11).withAlpha (0.99f),
+                               bounds.getX(), bounds.getBottom(), false);
+    g.setGradientFill (dock);
+    g.fillRect (bounds);
+    g.setColour (juce::Colours::white.withAlpha (0.11f));
     g.drawLine (0.0f, 0.5f, (float) getWidth(), 0.5f, 1.0f);
 
-    g.setColour (colours::creamDim.withAlpha (0.8f));
-    g.setFont (monoFont (8.5f));
-    g.drawFittedText ("MOD-\nULES", 10, 8, 44, juce::jmax (0, getHeight() - 16),
-                      juce::Justification::centredLeft, 2);
+    g.setColour (juce::Colours::white.withAlpha (0.72f));
+    g.setFont (uiFont (10.5f, true));
+    g.drawFittedText ("AVAILABLE", 10, 8, 64, juce::jmax (0, getHeight() - 16),
+                      juce::Justification::centredLeft, 1);
 
     if (moduleChips.isEmpty())
     {
-        g.setColour (colours::creamDim.withAlpha (0.4f));
-        g.setFont (monoFont (9.5f));
-        g.drawText ("ALL MODULES RACKED", 58, 0, 220, getHeight(),
+        g.setColour (juce::Colours::white.withAlpha (0.34f));
+        g.setFont (uiFont (10.5f, true));
+        g.drawText ("ALL MODULES RACKED", 82, 0, 220, getHeight(),
                     juce::Justification::centredLeft, false);
     }
 }
@@ -238,11 +308,11 @@ void RackToolbar::drawModuleIcon (juce::Graphics& g, const juce::String& id,
 
     if (id == "EQ")
     {
-        for (int i = 0; i < 4; ++i)
+        for (int i = 0; i < 10; ++i)
         {
-            const auto h = 5.0f + 5.5f * (0.5f + 0.5f * std::sin (t * 2.1f + (float) i * 1.4f));
-            const auto x = cx - 12.0f + (float) i * 8.0f;
-            g.fillRect (x, cy + 7.0f - h, 3.0f, h);
+            const auto h = 4.0f + 6.0f * (0.5f + 0.5f * std::sin (t * 2.1f + (float) i * 0.72f));
+            const auto x = cx - 13.5f + (float) i * 3.0f;
+            g.fillRect (x, cy + 7.0f - h, 1.5f, h);
         }
     }
     else if (id == "COMP")

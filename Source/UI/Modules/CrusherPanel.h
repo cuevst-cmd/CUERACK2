@@ -73,6 +73,9 @@ namespace cue
     private:
         void timerCallback() override
         {
+            if (! isShowing())
+                return;
+
             ++scroll;
             repaint();
         }
@@ -108,16 +111,33 @@ namespace cue
 
         CrusherScreen screen { apvts };
 
+        static juce::Rectangle<int> gridCell (juce::Rectangle<int> grid, int column, int row)
+        {
+            const auto left = grid.getX() + grid.getWidth() * column / 2;
+            const auto right = grid.getX() + grid.getWidth() * (column + 1) / 2;
+            const auto top = grid.getY() + grid.getHeight() * row / 2;
+            const auto bottom = grid.getY() + grid.getHeight() * (row + 1) / 2;
+            return { left, top, right - left, bottom - top };
+        }
+
         void layoutContent (juce::Rectangle<int> area) override
         {
-            screen.setBounds (area.removeFromTop (area.getHeight() - 224).reduced (4, 2));
-            auto row1 = area.removeFromTop (112);
-            auto row2 = area;
+            if (area.getWidth() < 120 || area.getHeight() < 44)
+                return;
 
-            placeKnob (bits,  row1.removeFromLeft (row1.getWidth() / 2), 62);
-            placeKnob (rate,  row1, 52);
-            placeKnob (drive, row2.removeFromLeft (row2.getWidth() / 2), 52);
-            placeKnob (mix,   row2, 52);
+            const auto heroWidth = juce::jlimit (96, 205,
+                juce::roundToInt ((float) area.getWidth() * 0.43f));
+            auto visual = area.removeFromLeft (heroWidth);
+            screen.setBounds (visual.reduced (4, 3));
+            area.removeFromLeft (8);
+
+            const auto cell = gridCell (area, 0, 0);
+            const auto knobSize = juce::jmin (50, juce::jmax (24,
+                juce::jmin (cell.getWidth() - 6, cell.getHeight() - 16)));
+            placeKnob (bits, gridCell (area, 0, 0), knobSize);
+            placeKnob (rate, gridCell (area, 1, 0), knobSize);
+            placeKnob (drive, gridCell (area, 0, 1), knobSize);
+            placeKnob (mix, gridCell (area, 1, 1), knobSize);
         }
 
         JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR (CrusherPanel)

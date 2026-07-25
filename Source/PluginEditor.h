@@ -4,11 +4,12 @@
 #include "UI/CueLookAndFeel.h"
 #include "UI/RackToolbar.h"
 #include "UI/UpdateChecker.h"
+#include "UI/RackPresetManager.h"
 #include "UI/Modules/EQPanel.h"
 #include "UI/Modules/CompressorPanel.h"
 #include "UI/Modules/LimiterPanel.h"
 #include "UI/Modules/MasterPanel.h"
-#include "UI/Modules/OrbPanel.h"
+#include "UI/VisualizerOrb.h"
 #include "UI/Modules/DelayPanel.h"
 #include "UI/Modules/ReverbPanel.h"
 #include "UI/Modules/CrusherPanel.h"
@@ -19,7 +20,8 @@
 
 //==============================================================================
 // Dynamic rack editor:
-//  - free-form resize; panels re-flow into a weighted two-row grid
+//  - free-form resize; panels form a responsive two-column card board, with
+//    graph-heavy modules spanning both columns
 //  - drag any panel by its header to reorder (live animated preview)
 //  - remove panels with the header "x" (module powers off); unused panels
 //    live in the bottom toolbar as animated chips — click to restore
@@ -38,14 +40,14 @@ public:
     void resized() override;
 
 private:
-    void timerCallback() override;   // feeds the ORB with the output level
+    void timerCallback() override;   // drives message-thread visual animation
+    void syncHostStateIfNeeded();
 
     //==============================================================================
     struct RackItem
     {
         juce::String id;
         cue::ModulePanel* panel;
-        float weight;
         const char* powerParam;      // nullptr = visual-only module
         bool defaultHidden;          // starts life in the toolbar
     };
@@ -55,6 +57,8 @@ private:
 
     void loadArrangement();
     void saveArrangement();
+    void keepMasterLast();
+    void publishRackOrder();
     void syncToolbar();
 
     void rebuildTargets();                       // window bounds -> slot rects
@@ -68,6 +72,15 @@ private:
     void loadRackFile (const juce::File&);
     void deleteRackFile (const juce::File&);
 
+    void showPresetMenu();
+    void loadPreset (int index);
+    void selectRelativePreset (int delta);
+    void saveNamedPreset();
+    void refreshPresetUi();
+    void switchCompareSlot (int slot);
+    void copyCompareSlot();
+    void refreshCompareUi();
+
     void checkForUpdates();
     void showUpdateResult (const cue::UpdateChecker::Result&);
 
@@ -77,11 +90,16 @@ private:
     //==============================================================================
     CueRackAudioProcessor& processorRef;
     cue::CueLookAndFeel lookAndFeel;
+    std::unique_ptr<juce::Drawable> cueWordmark;
+
+    // Fixed chrome surrounds a vertically scrolling, mixed-width card board.
+    juce::Component rackContent;
+    juce::Viewport rackViewport;
 
     cue::EQPanel         eq;
     cue::CompressorPanel comp;
     cue::LimiterPanel    limiter;
-    cue::OrbPanel        cueOrb;
+    cue::VisualizerOrb   cueOrb;
     cue::MasterPanel     master;
     cue::DelayPanel      delay;
     cue::ReverbPanel     reverb;
@@ -94,6 +112,29 @@ private:
     cue::AmpPanel        ampPanel;
 
     cue::RackToolbar toolbar;
+    cue::RackPresetManager presetManager;
+
+    juce::TextButton presetButton { "CLEAN START" };
+    juce::TextButton presetPrev { "<" }, presetNext { ">" }, presetSave { "SAVE" };
+    juce::TextButton undoButton { "UNDO" }, redoButton { "REDO" };
+    juce::TextButton compareA { "A" }, compareB { "B" }, compareCopy { "A>B" };
+
+    juce::ToggleButton rackOnButton { "RACK" };
+    juce::Slider rackMix, macroCharacter, macroMotion, macroSpace, macroFinish;
+    juce::Label rackMixLabel, characterLabel, motionLabel, spaceLabel, finishLabel;
+
+    using SliderAttachment = juce::AudioProcessorValueTreeState::SliderAttachment;
+    using ButtonAttachment = juce::AudioProcessorValueTreeState::ButtonAttachment;
+    std::unique_ptr<SliderAttachment> rackMixAttachment, characterAttachment, motionAttachment,
+                                      spaceAttachment, finishAttachment;
+    std::unique_ptr<ButtonAttachment> rackOnAttachment;
+
+    std::unique_ptr<juce::FileChooser> presetFileChooser;
+    int currentPreset = -1;
+    juce::String pendingPresetCategory { "USER" };
+
+    std::array<juce::ValueTree, 2> compareStates;
+    int activeCompareSlot = 0;
 
     juce::TextButton updateButton { "v" CUERACK_VERSION };
     juce::TextButton themeButton { "DARK" };
@@ -102,6 +143,7 @@ private:
     std::vector<RackItem> items;
     juce::StringArray order, hidden;             // visible order + removed set
     std::map<juce::String, juce::Rectangle<int>> targets;
+    juce::uint32 seenStateRevision = 0;
 
     cue::ModulePanel* draggedPanel = nullptr;
     juce::ComponentAnimator animator;

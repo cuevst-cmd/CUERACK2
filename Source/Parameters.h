@@ -1,31 +1,48 @@
 #pragma once
 
 #include <juce_audio_processors/juce_audio_processors.h>
+#include "DSP/GraphicEQConstants.h"
+
+#include <array>
+#include <cmath>
 
 // ============================================================================
 // CUE RACK parameter definitions.
 // Chain (for the later DSP phase): IN > EQ > COMP > CRUSH > DELAY > REVERB
 //                                  > IMAGER > LIMITER > OUT
-// Stepped (choice) parameters mirror the API hardware switches — see
-// docs/API_SOUND_RESEARCH.md.
+// The visible EQ is a fixed-frequency ten-band graphic equalizer. Legacy
+// four-band IDs remain registered so older states can be migrated safely.
 // ============================================================================
 
 namespace cue::pid
 {
-    // EQ (API 550B-style, 4 bands)
+    // Global rack performance controls
+    inline constexpr auto rackOn         = "rack_on";
+    inline constexpr auto rackMix        = "rack_mix";
+    inline constexpr auto macroCharacter = "macro_character";
+    inline constexpr auto macroMotion    = "macro_motion";
+    inline constexpr auto macroSpace     = "macro_space";
+    inline constexpr auto macroFinish    = "macro_finish";
+
+    // Legacy parametric EQ IDs remain registered so old state chunks can be
+    // translated without losing parameter data.
     inline constexpr auto eqOn        = "eq_on";
     inline constexpr auto eqB1Freq    = "eq_b1_freq";
     inline constexpr auto eqB1Gain    = "eq_b1_gain";
+    inline constexpr auto eqB1Q       = "eq_b1_q";
     inline constexpr auto eqB2Freq    = "eq_b2_freq";
     inline constexpr auto eqB2Gain    = "eq_b2_gain";
+    inline constexpr auto eqB2Q       = "eq_b2_q";
     inline constexpr auto eqB3Freq    = "eq_b3_freq";
     inline constexpr auto eqB3Gain    = "eq_b3_gain";
+    inline constexpr auto eqB3Q       = "eq_b3_q";
     inline constexpr auto eqB4Freq    = "eq_b4_freq";
     inline constexpr auto eqB4Gain    = "eq_b4_gain";
+    inline constexpr auto eqB4Q       = "eq_b4_q";
     inline constexpr auto eqLfShelf   = "eq_lf_shelf";
     inline constexpr auto eqHfShelf   = "eq_hf_shelf";
 
-    // Compressor (API 2500-style)
+    // Compressor (CUE optical/tube model; legacy IDs retained for automation)
     inline constexpr auto compOn      = "comp_on";
     inline constexpr auto compThresh  = "comp_thresh";
     inline constexpr auto compRatio   = "comp_ratio";
@@ -125,11 +142,116 @@ namespace cue::pid
 
 namespace cue
 {
-    // Stepped frequency choices per EQ band (API 550B ranges)
-    inline const juce::StringArray eqB1Freqs { "30", "40", "50", "100", "200", "300", "400" };          // LF, Hz
-    inline const juce::StringArray eqB2Freqs { "75", "150", "180", "240", "500", "700", "1k" };         // LMF
-    inline const juce::StringArray eqB3Freqs { "800", "1.5k", "2k", "3k", "4k", "5k", "6.5k" };         // HMF
-    inline const juce::StringArray eqB4Freqs { "2.5k", "5k", "7k", "10k", "12.5k", "15k", "20k" };      // HF
+    // Legacy seven-position frequency tables. These are retained only to
+    // migrate racks saved before the EQ gained continuous frequency sweeps.
+    inline constexpr float legacyEqFrequencies[4][7]
+    {
+        { 30.0f, 40.0f, 50.0f, 100.0f, 200.0f, 300.0f, 400.0f },
+        { 75.0f, 150.0f, 180.0f, 240.0f, 500.0f, 700.0f, 1000.0f },
+        { 800.0f, 1500.0f, 2000.0f, 3000.0f, 4000.0f, 5000.0f, 6500.0f },
+        { 2500.0f, 5000.0f, 7000.0f, 10000.0f, 12500.0f, 15000.0f, 20000.0f }
+    };
+
+    inline void migrateLegacyEqFrequencies (juce::ValueTree state)
+    {
+        const char* ids[] { pid::eqB1Freq, pid::eqB2Freq, pid::eqB3Freq, pid::eqB4Freq };
+        for (int band = 0; band < 4; ++band)
+            if (auto child = state.getChildWithProperty ("id", ids[band]); child.isValid())
+            {
+                const auto stored = (float) child.getProperty ("value", 0.0f);
+                const auto legacyIndex = juce::roundToInt (stored);
+                if (stored >= 0.0f && stored <= 6.0f
+                    && juce::approximatelyEqual (stored, (float) legacyIndex))
+                    child.setProperty ("value", legacyEqFrequencies[band][legacyIndex], nullptr);
+            }
+    }
+
+    inline float stateParameterValue (const juce::ValueTree& state,
+                                      const char* id, float fallback)
+    {
+        if (const auto child = state.getChildWithProperty ("id", id); child.isValid())
+            return (float) child.getProperty ("value", fallback);
+        return fallback;
+    }
+
+    inline void setStateParameterValue (juce::ValueTree state, const char* id, float value)
+    {
+        if (auto child = state.getChildWithProperty ("id", id); child.isValid())
+        {
+            child.setProperty ("value", value, nullptr);
+            return;
+        }
+
+        const auto childType = state.getNumChildren() > 0
+                                 ? state.getChild (0).getType()
+                                 : juce::Identifier ("PARAM");
+        juce::ValueTree child (childType);
+        child.setProperty ("id", id, nullptr);
+        child.setProperty ("value", value, nullptr);
+        state.addChild (child, -1, nullptr);
+    }
+
+    // Old states do not contain the ten new parameters. Seed every missing
+    // child explicitly: APVTS otherwise retains the value from the previously
+    // loaded preset. Four legacy curves are approximated at the nearest octave
+    // fader so the migrated sound is visible and editable.
+    inline void migrateState (juce::ValueTree state)
+    {
+        migrateLegacyEqFrequencies (state);
+
+        bool hasCompleteGraphicEq = true;
+        for (const auto* id : graphic_eq::gainParameterIds)
+            hasCompleteGraphicEq = hasCompleteGraphicEq
+                                   && state.getChildWithProperty ("id", id).isValid();
+
+        std::array<float, graphic_eq::bandCount> migratedGains {};
+        if (! hasCompleteGraphicEq)
+        {
+            constexpr const char* legacyFrequencyIds[]
+            {
+                pid::eqB1Freq, pid::eqB2Freq, pid::eqB3Freq, pid::eqB4Freq
+            };
+            constexpr const char* legacyGainIds[]
+            {
+                pid::eqB1Gain, pid::eqB2Gain, pid::eqB3Gain, pid::eqB4Gain
+            };
+            constexpr float legacyDefaultFrequencies[] { 100.0f, 500.0f, 3000.0f, 12500.0f };
+
+            for (int legacyBand = 0; legacyBand < 4; ++legacyBand)
+            {
+                const auto frequency = juce::jmax (
+                    20.0f, stateParameterValue (state, legacyFrequencyIds[legacyBand],
+                                                legacyDefaultFrequencies[legacyBand]));
+                const auto gain = stateParameterValue (state, legacyGainIds[legacyBand], 0.0f);
+
+                int nearestBand = 0;
+                auto nearestDistance = std::abs (std::log (
+                    frequency / graphic_eq::frequenciesHz[0]));
+                for (int band = 1; band < graphic_eq::bandCount; ++band)
+                {
+                    const auto distance = std::abs (std::log (
+                        frequency / graphic_eq::frequenciesHz[(size_t) band]));
+                    if (distance < nearestDistance)
+                    {
+                        nearestDistance = distance;
+                        nearestBand = band;
+                    }
+                }
+                migratedGains[(size_t) nearestBand] += gain;
+            }
+        }
+
+        for (int band = 0; band < graphic_eq::bandCount; ++band)
+        {
+            const auto* id = graphic_eq::gainParameterIds[(size_t) band];
+            if (! state.getChildWithProperty ("id", id).isValid())
+                setStateParameterValue (state, id,
+                                        juce::jlimit (-12.0f, 12.0f,
+                                                      migratedGains[(size_t) band]));
+        }
+
+        state.setProperty ("eqModel", 2, nullptr);
+    }
 
     inline const juce::StringArray compRatios   { "1.5:1", "2:1", "3:1", "4:1", "6:1", "10:1", "LIM" };   // LIM = inf:1, like the hardware
     inline const juce::StringArray compAttacks  { ".03", ".1", ".3", "1", "3", "10", "30" };            // ms
@@ -160,16 +282,28 @@ namespace cue
 
         AudioProcessorValueTreeState::ParameterLayout layout;
 
+        // -------------------------------------------------- Global rack
+        layout.add (std::make_unique<Pb> (ParameterID { pid::rackOn, 1 },         "Rack On", true),
+                    std::make_unique<P>  (ParameterID { pid::rackMix, 1 },        "Rack Mix", Range (0.0f, 100.0f, 1.0f), 100.0f, pct),
+                    std::make_unique<P>  (ParameterID { pid::macroCharacter, 1 }, "Macro Character", Range (0.0f, 100.0f, 1.0f), 0.0f, pct),
+                    std::make_unique<P>  (ParameterID { pid::macroMotion, 1 },    "Macro Motion",    Range (0.0f, 100.0f, 1.0f), 0.0f, pct),
+                    std::make_unique<P>  (ParameterID { pid::macroSpace, 1 },     "Macro Space",     Range (0.0f, 100.0f, 1.0f), 0.0f, pct),
+                    std::make_unique<P>  (ParameterID { pid::macroFinish, 1 },    "Macro Finish",    Range (0.0f, 100.0f, 1.0f), 0.0f, pct));
+
         // -------------------------------------------------- EQ
         layout.add (std::make_unique<Pb> (ParameterID { pid::eqOn, 1 },      "EQ On", true),
-                    std::make_unique<Pc> (ParameterID { pid::eqB1Freq, 1 },  "EQ LF Freq",  eqB1Freqs, 3),
+                    std::make_unique<P>  (ParameterID { pid::eqB1Freq, 1 },  "EQ Swell Frequency",   Range (20.0f, 20000.0f, 1.0f, 0.25f), 100.0f, hz),
                     std::make_unique<P>  (ParameterID { pid::eqB1Gain, 1 },  "EQ LF Gain",  Range (-12.0f, 12.0f, 0.5f), 0.0f, dB),
-                    std::make_unique<Pc> (ParameterID { pid::eqB2Freq, 1 },  "EQ LMF Freq", eqB2Freqs, 3),
+                    std::make_unique<P>  (ParameterID { pid::eqB1Q, 1 },     "EQ LF Q",     Range (0.30f, 8.0f, 0.01f, 0.38f), 0.70f),
+                    std::make_unique<P>  (ParameterID { pid::eqB2Freq, 1 },  "EQ Body Frequency",    Range (20.0f, 20000.0f, 1.0f, 0.25f), 500.0f, hz),
                     std::make_unique<P>  (ParameterID { pid::eqB2Gain, 1 },  "EQ LMF Gain", Range (-12.0f, 12.0f, 0.5f), 0.0f, dB),
-                    std::make_unique<Pc> (ParameterID { pid::eqB3Freq, 1 },  "EQ HMF Freq", eqB3Freqs, 3),
+                    std::make_unique<P>  (ParameterID { pid::eqB2Q, 1 },     "EQ LMF Q",    Range (0.30f, 8.0f, 0.01f, 0.38f), 0.70f),
+                    std::make_unique<P>  (ParameterID { pid::eqB3Freq, 1 },  "EQ Edge Frequency",    Range (20.0f, 20000.0f, 1.0f, 0.25f), 3000.0f, hz),
                     std::make_unique<P>  (ParameterID { pid::eqB3Gain, 1 },  "EQ HMF Gain", Range (-12.0f, 12.0f, 0.5f), 0.0f, dB),
-                    std::make_unique<Pc> (ParameterID { pid::eqB4Freq, 1 },  "EQ HF Freq",  eqB4Freqs, 3),
+                    std::make_unique<P>  (ParameterID { pid::eqB3Q, 1 },     "EQ HMF Q",    Range (0.30f, 8.0f, 0.01f, 0.38f), 0.70f),
+                    std::make_unique<P>  (ParameterID { pid::eqB4Freq, 1 },  "EQ Shimmer Frequency", Range (20.0f, 20000.0f, 1.0f, 0.25f), 12500.0f, hz),
                     std::make_unique<P>  (ParameterID { pid::eqB4Gain, 1 },  "EQ HF Gain",  Range (-12.0f, 12.0f, 0.5f), 0.0f, dB),
+                    std::make_unique<P>  (ParameterID { pid::eqB4Q, 1 },     "EQ HF Q",     Range (0.30f, 8.0f, 0.01f, 0.38f), 0.70f),
                     std::make_unique<Pb> (ParameterID { pid::eqLfShelf, 1 }, "EQ LF Shelf", false),
                     std::make_unique<Pb> (ParameterID { pid::eqHfShelf, 1 }, "EQ HF Shelf", false));
 
@@ -269,6 +403,14 @@ namespace cue
         // -------------------------------------------------- Master
         layout.add (std::make_unique<P> (ParameterID { pid::masterIn, 1 },  "Input Trim",  Range (-24.0f, 24.0f, 0.1f), 0.0f, dB),
                     std::make_unique<P> (ParameterID { pid::masterOut, 1 }, "Output Trim", Range (-24.0f, 24.0f, 0.1f), 0.0f, dB));
+
+        // Append new parameters so the ordering of all existing host-visible
+        // parameters remains unchanged.
+        for (int band = 0; band < graphic_eq::bandCount; ++band)
+            layout.add (std::make_unique<P> (
+                ParameterID { graphic_eq::gainParameterIds[(size_t) band], 1 },
+                String ("Graphic EQ ") + String (graphic_eq::frequencyLabels[(size_t) band]) + " Gain",
+                Range (-12.0f, 12.0f, 0.5f), 0.0f, dB));
 
         return layout;
     }

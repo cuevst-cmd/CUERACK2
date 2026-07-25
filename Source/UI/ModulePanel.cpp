@@ -1,7 +1,17 @@
 #include "ModulePanel.h"
 
+#include <cmath>
+
 namespace cue
 {
+
+namespace
+{
+    float approachCardValue (float current, float target, float amount)
+    {
+        return current + (target - current) * juce::jlimit (0.0f, 1.0f, amount);
+    }
+}
 
 //==============================================================================
 void PowerButton::paintButton (juce::Graphics& g, bool highlighted, bool)
@@ -20,8 +30,9 @@ void PowerButton::paintButton (juce::Graphics& g, bool highlighted, bool)
         g.fillEllipse (c.x - r, c.y - r, r * 2.0f, r * 2.0f);
     }
 
-    const auto fg = on ? colours::dark
-                       : (highlighted ? colours::cream : colours::creamDim);
+    const auto brightInk = useDarkCardInk ? juce::Colour (0xfff4f7fb) : colours::cream;
+    const auto dimInk = useDarkCardInk ? juce::Colour (0xff9aa7b8) : colours::creamDim;
+    const auto fg = on ? colours::dark : (highlighted ? brightInk : dimInk);
 
     // Power glyph: open arc + line through the gap
     juce::Path arc;
@@ -49,7 +60,8 @@ void RemoveButton::paintButton (juce::Graphics& g, bool highlighted, bool)
     const auto c = b.getCentre();
     const auto r = juce::jmin (b.getWidth(), b.getHeight()) * 0.5f - 2.0f;
 
-    const auto fg = highlighted ? colours::cueEmber : colours::creamDim.withAlpha (0.6f);
+    const auto idleInk = useDarkCardInk ? juce::Colour (0xff9aa7b8) : colours::creamDim;
+    const auto fg = highlighted ? colours::cueRed : idleInk.withAlpha (0.6f);
     g.setColour (fg);
     g.drawEllipse (c.x - r, c.y - r, r * 2.0f, r * 2.0f, 1.0f);
 
@@ -59,12 +71,59 @@ void RemoveButton::paintButton (juce::Graphics& g, bool highlighted, bool)
 }
 
 //==============================================================================
+CardModeButton::CardModeButton() : juce::Button ("Card details")
+{
+    setClickingTogglesState (true);
+    setWantsKeyboardFocus (true);
+    setTooltip ("Show all controls");
+}
+
+void CardModeButton::paintButton (juce::Graphics& g, bool highlighted, bool down)
+{
+    auto pill = getLocalBounds().toFloat().reduced (0.5f);
+    const auto expanded = getToggleState();
+    const auto accent = expanded ? juce::Colour (0xff57b9ff) : juce::Colour (0xffa8b4c4);
+    const auto top = down ? juce::Colour (0xff0a0e15) : juce::Colour (0xff202936);
+    const auto bottom = down ? juce::Colour (0xff151b25) : juce::Colour (0xff090d14);
+
+    juce::ColourGradient fill (top, pill.getCentreX(), pill.getY(),
+                               bottom, pill.getCentreX(), pill.getBottom(), false);
+    g.setGradientFill (fill);
+    g.fillRoundedRectangle (pill, pill.getHeight() * 0.5f);
+    g.setColour (accent.withAlpha (highlighted || expanded ? 0.88f : 0.38f));
+    g.drawRoundedRectangle (pill, pill.getHeight() * 0.5f, 1.0f);
+
+    auto textArea = getLocalBounds().reduced (8, 0);
+    textArea.removeFromRight (10);
+    g.setFont (uiFont (8.0f, true));
+    g.setColour ((expanded ? juce::Colours::white : juce::Colour (0xffa8b4c4))
+                     .withAlpha (highlighted ? 1.0f : 0.86f));
+    g.drawText (expanded ? "LESS" : "MORE", textArea,
+                juce::Justification::centredLeft, false);
+
+    const auto cx = (float) getWidth() - 10.0f;
+    const auto cy = (float) getHeight() * 0.5f;
+    juce::Path chevron;
+    chevron.startNewSubPath (cx - 3.0f, cy + (expanded ? 1.5f : -1.5f));
+    chevron.lineTo (cx, cy + (expanded ? -1.5f : 1.5f));
+    chevron.lineTo (cx + 3.0f, cy + (expanded ? 1.5f : -1.5f));
+    g.setColour (accent.withAlpha (0.92f));
+    g.strokePath (chevron, juce::PathStrokeType (1.2f,
+                                                 juce::PathStrokeType::curved,
+                                                 juce::PathStrokeType::rounded));
+}
+
+//==============================================================================
 ModulePanel::ModulePanel (juce::AudioProcessorValueTreeState& state,
                           juce::String titleText, const char* powerParamID,
                           juce::Colour accentColour)
     : apvts (state), title (std::move (titleText)), accent (accentColour)
 {
     power.onColour = accent;
+    rackHardwareVisible = false;
+    darkCardChrome = true;
+    power.useDarkCardInk = true;
+    removeButton.useDarkCardInk = true;
 
     if (powerParamID != nullptr)
     {
@@ -80,6 +139,18 @@ ModulePanel::ModulePanel (juce::AudioProcessorValueTreeState& state,
         if (onRemoveRequested != nullptr)
             onRemoveRequested();
     };
+
+    addChildComponent (detailsButton);
+    detailsButton.onClick = [this]
+    {
+        detailsExpanded = detailsButton.getToggleState();
+        detailsButton.setTooltip (detailsExpanded ? "Show essential controls"
+                                                   : "Show all controls");
+        if (! detailsExpanded)
+            detailsButton.grabKeyboardFocus();
+        cardDetailsChanged();
+        repaint();
+    };
 }
 
 //==============================================================================
@@ -90,20 +161,48 @@ void ModulePanel::refreshColours()
     for (auto& [label, bright] : themedLabels)
         if (label != nullptr)
             label->setColour (juce::Label::textColourId,
-                              bright ? colours::cream : colours::creamDim);
+                              darkCardChrome
+                                  ? (bright ? juce::Colour (0xfff4f7fb)
+                                            : juce::Colour (0xff9aa7b8))
+                                  : (bright ? colours::cream : colours::creamDim));
 
     power.onColour = accent;
     for (auto& s : sliders)
         s->setColour (juce::Slider::thumbColourId, accent);
+    for (auto& b : toggles)
+        b->setColour (juce::ToggleButton::tickColourId, accent);
 
     repaint();
+}
+
+void ModulePanel::setRackInteractionLocked (bool shouldLock)
+{
+    rackInteractionLocked = shouldLock;
+    draggingHeader = false;
+    removeButton.setVisible (! shouldLock);
+}
+
+void ModulePanel::setDarkCardChrome (bool shouldUseDarkCardChrome)
+{
+    darkCardChrome = shouldUseDarkCardChrome;
+    power.useDarkCardInk = shouldUseDarkCardChrome;
+    removeButton.useDarkCardInk = shouldUseDarkCardChrome;
+    repaint();
+}
+
+void ModulePanel::enableDetailsMode()
+{
+    detailsEnabled = true;
+    detailsButton.setVisible (true);
+    detailsButton.toFront (false);
+    resized();
 }
 
 //==============================================================================
 // Header strip = drag handle for reordering the rack
 void ModulePanel::mouseDown (const juce::MouseEvent& e)
 {
-    if (e.position.y < 34.0f && onDragStarted != nullptr)
+    if (! rackInteractionLocked && e.position.y < 34.0f && onDragStarted != nullptr)
     {
         draggingHeader = true;
         dragGrabOffset = e.getPosition();
@@ -127,10 +226,67 @@ void ModulePanel::mouseUp (const juce::MouseEvent&)
     }
 }
 
+void ModulePanel::mouseEnter (const juce::MouseEvent& event)
+{
+    if (event.eventComponent != nullptr && event.eventComponent != this)
+        event.eventComponent->repaint();
+}
+
+void ModulePanel::mouseExit (const juce::MouseEvent& event)
+{
+    if (event.eventComponent != nullptr && event.eventComponent != this)
+        event.eventComponent->repaint();
+}
+
+void ModulePanel::tickCardAnimation (float rackLevel)
+{
+    if (! isShowing())
+        return;
+
+    const auto previousHover = cardHover;
+    const auto previousPress = cardPress;
+    const auto previousActivity = cardActivity;
+    const auto previousDetails = detailsAmount;
+
+    const auto hoverTarget = isMouseOver (true) ? 1.0f : 0.0f;
+    const auto pressTarget = isMouseButtonDown (true) ? 1.0f : 0.0f;
+    const auto activityTarget = isPowered()
+        ? juce::jlimit (0.0f, 1.0f, std::sqrt (juce::jmax (0.0f, rackLevel)))
+        : 0.0f;
+
+    cardHover = approachCardValue (cardHover, hoverTarget, 0.24f);
+    cardPress = approachCardValue (cardPress, pressTarget, 0.34f);
+    cardActivity = approachCardValue (cardActivity, activityTarget,
+                                      activityTarget > cardActivity ? 0.28f : 0.10f);
+    if (detailsEnabled)
+        detailsAmount = approachCardValue (detailsAmount, detailsExpanded ? 1.0f : 0.0f,
+                                           detailsExpanded ? 0.20f : 0.27f);
+
+    if (std::abs (cardHover - hoverTarget) < 0.002f) cardHover = hoverTarget;
+    if (std::abs (cardPress - pressTarget) < 0.002f) cardPress = pressTarget;
+    if (std::abs (cardActivity - activityTarget) < 0.003f) cardActivity = activityTarget;
+    if (std::abs (detailsAmount - (detailsExpanded ? 1.0f : 0.0f)) < 0.002f)
+        detailsAmount = detailsExpanded ? 1.0f : 0.0f;
+
+    const auto elevationChanged = ! juce::approximatelyEqual (previousHover, cardHover)
+                                  || ! juce::approximatelyEqual (previousPress, cardPress);
+    const auto activityChanged = std::abs (previousActivity - cardActivity) > 0.012f;
+    const auto detailsChanged = ! juce::approximatelyEqual (previousDetails, detailsAmount);
+    if (detailsChanged)
+    {
+        layoutContent (contentArea());
+        cardDetailsChanged();
+    }
+    if (elevationChanged || detailsChanged)
+        repaint();
+    else if (activityChanged)
+        repaint (juce::Rectangle<int> (0, 0, getWidth(), juce::jmin (48, getHeight())));
+}
+
 juce::Rectangle<int> ModulePanel::contentArea() const
 {
-    auto r = getLocalBounds().reduced (10);
-    r.removeFromTop (32);
+    auto r = getLocalBounds().reduced (12, 10);
+    r.removeFromTop (34);
     if (tagline.isNotEmpty())
         r.removeFromBottom (16);
     return r;
@@ -138,8 +294,11 @@ juce::Rectangle<int> ModulePanel::contentArea() const
 
 void ModulePanel::resized()
 {
-    removeButton.setBounds (getWidth() - 32, 9, 20, 20);
-    power.setBounds (getWidth() - 56, 9, 20, 20);
+    removeButton.setBounds (getWidth() - 34, 11, 18, 18);
+    power.setBounds (getWidth() - 58, 11, 18, 18);
+    detailsButton.setBounds (juce::jmax (0, getWidth() - 132), 10, 56, 20);
+    if (detailsEnabled)
+        detailsButton.toFront (false);
     layoutContent (contentArea());
 }
 
@@ -160,31 +319,83 @@ void ModulePanel::paint (juce::Graphics& g)
 
     auto b = getLocalBounds().toFloat();
 
-    // Plate takes a barely-there cast of the module's hue
-    g.setColour (colours::panel.interpolatedWith (accent, 0.07f));
-    g.fillRoundedRectangle (b.reduced (0.5f), 2.0f);
-    g.setColour (colours::line.interpolatedWith (accent, 0.12f));
-    g.drawRoundedRectangle (b.reduced (0.5f), 2.0f, 1.0f);
+    paintPanelSurface (g, b);
 
-    drawScrew (g, 9.0f, 9.0f);
-    drawScrew (g, b.getWidth() - 9.0f, 9.0f);
-    drawScrew (g, 9.0f, b.getHeight() - 9.0f);
-    drawScrew (g, b.getWidth() - 9.0f, b.getHeight() - 9.0f);
+    if (rackHardwareVisible)
+    {
+        drawScrew (g, 9.0f, 9.0f);
+        drawScrew (g, b.getWidth() - 9.0f, 9.0f);
+        drawScrew (g, 9.0f, b.getHeight() - 9.0f);
+        drawScrew (g, b.getWidth() - 9.0f, b.getHeight() - 9.0f);
+    }
 
-    g.setColour (themedTitleColour (accent));
-    g.setFont (monoFont (20.0f, true));
-    g.drawText (title.toUpperCase(), 22, 6, juce::jmax (0, getWidth() - 88), 26,
+    g.setColour (darkCardChrome ? accent.brighter (0.28f)
+                                : themedTitleColour (accent));
+    g.setFont (uiFont (titleFontHeight(), true));
+    g.drawText (title.toUpperCase(), 20, 8,
+                juce::jmax (0, getWidth() - (detailsEnabled ? 164 : 92)), 25,
                 juce::Justification::centredLeft, false);
 
     if (tagline.isNotEmpty())
     {
-        g.setColour (colours::creamDim.withAlpha (0.75f));
-        g.setFont (monoFont (8.5f));
+        g.setColour ((darkCardChrome ? juce::Colour (0xff9aa7b8) : colours::creamDim)
+                         .withAlpha (0.75f));
+        g.setFont (uiFont (9.0f));
         g.drawFittedText (tagline.toUpperCase(), 12, getHeight() - 22,
                           juce::jmax (0, getWidth() - 24), 14, juce::Justification::centredLeft, 2);
     }
 
     paintContent (g, contentArea());
+}
+
+void ModulePanel::paintPanelSurface (juce::Graphics& g, juce::Rectangle<float> b)
+{
+    if (b.getWidth() < 20.0f || b.getHeight() < 20.0f)
+        return;
+
+    const auto surface = b.reduced (5.5f, 4.5f).withTrimmedBottom (2.0f);
+    const auto radius = 16.0f;
+    const auto elevation = cardHover * (1.0f - cardPress * 0.45f)
+                           + (draggingHeader ? 0.75f : 0.0f);
+
+    g.setColour (juce::Colours::black.withAlpha (0.12f + elevation * 0.05f));
+    g.fillRoundedRectangle (surface.expanded (2.0f).translated (0.0f, 4.0f + elevation),
+                            radius + 2.0f);
+    g.setColour (juce::Colours::black.withAlpha (0.26f + elevation * 0.05f));
+    g.fillRoundedRectangle (surface.expanded (1.0f).translated (0.0f, 2.5f), radius + 1.0f);
+
+    juce::ColourGradient titanium (juce::Colour (0xff263141),
+                                   surface.getCentreX(), surface.getY(),
+                                   juce::Colour (0xff080c13),
+                                   surface.getCentreX(), surface.getBottom(), false);
+    titanium.addColour (0.34, juce::Colour (0xff18212d));
+    titanium.addColour (0.74, juce::Colour (0xff0d131d));
+    g.setGradientFill (titanium);
+    g.fillRoundedRectangle (surface, radius);
+
+    const auto glowAlpha = 0.065f + cardHover * 0.085f + cardActivity * 0.055f;
+    juce::ColourGradient accentWash (accent.withAlpha (glowAlpha),
+                                     surface.getRight() - surface.getWidth() * 0.20f,
+                                     surface.getY() + surface.getHeight() * 0.16f,
+                                     accent.withAlpha (0.0f),
+                                     surface.getRight() - surface.getWidth() * 0.62f,
+                                     surface.getY() + surface.getHeight() * 0.74f, true);
+    g.setGradientFill (accentWash);
+    g.fillRoundedRectangle (surface, radius);
+
+    juce::ColourGradient sheen (juce::Colours::white.withAlpha (0.085f + cardHover * 0.04f),
+                                surface.getCentreX(), surface.getY(),
+                                juce::Colours::white.withAlpha (0.0f),
+                                surface.getCentreX(), surface.getY() + surface.getHeight() * 0.44f,
+                                false);
+    g.setGradientFill (sheen);
+    g.fillRoundedRectangle (surface.reduced (1.0f), radius - 1.0f);
+
+    g.setColour (juce::Colours::white.withAlpha (0.15f + cardHover * 0.055f));
+    g.drawRoundedRectangle (surface.reduced (0.5f), radius, 1.0f);
+    g.setColour (accent.withAlpha (0.38f + cardHover * 0.30f + cardActivity * 0.18f));
+    g.drawLine (surface.getX() + radius, surface.getY() + 1.0f,
+                surface.getRight() - radius, surface.getY() + 1.0f, 1.2f);
 }
 
 void ModulePanel::paintOverChildren (juce::Graphics& g)
@@ -196,8 +407,12 @@ void ModulePanel::paintOverChildren (juce::Graphics& g)
     // remove) stays bright so re-enabling is obvious.
     if (! isPowered() && getHeight() > 40)
     {
-        g.setColour (colours::panel.withAlpha (0.62f));
-        g.fillRoundedRectangle (getLocalBounds().toFloat().reduced (1.0f).withTrimmedTop (34.0f), 2.0f);
+        const auto dimArea = darkCardChrome
+            ? getLocalBounds().toFloat().reduced (6.0f, 5.0f).withTrimmedTop (29.0f)
+            : getLocalBounds().toFloat().reduced (1.0f).withTrimmedTop (34.0f);
+        g.setColour ((darkCardChrome ? juce::Colour (0xff05080d) : colours::slot)
+                         .withAlpha (0.70f));
+        g.fillRoundedRectangle (dimArea, darkCardChrome ? 10.0f : 3.0f);
     }
 }
 
@@ -206,14 +421,20 @@ juce::Slider& ModulePanel::makeSlider (const char* paramID, const juce::String& 
                                        juce::Slider::SliderStyle style)
 {
     auto slider = std::make_unique<juce::Slider> (style, juce::Slider::NoTextBox);
+    slider->setName (labelText);
     slider->setPopupDisplayEnabled (true, false, nullptr);
     slider->setMouseDragSensitivity (140);
+    // The rack owns vertical wheel gestures. Disabling Slider's built-in
+    // wheel editing lets JUCE pass the event up to the containing Viewport,
+    // so scrolling over a control cannot accidentally automate a parameter.
+    slider->setScrollWheelEnabled (false);
     slider->setColour (juce::Slider::thumbColourId, accent);
+    slider->addMouseListener (this, false);
     addAndMakeVisible (*slider);
 
     auto label = std::make_unique<juce::Label> (juce::String(), labelText.toUpperCase());
-    label->setFont (monoFont (11.0f));
-    label->setColour (juce::Label::textColourId, colours::creamDim);
+    label->setFont (uiFont (10.5f));
+    label->setColour (juce::Label::textColourId, juce::Colour (0xff9aa7b8));
     label->setJustificationType (juce::Justification::centred);
     label->setInterceptsMouseClicks (false, false);
     addAndMakeVisible (*label);
@@ -281,6 +502,9 @@ juce::Slider& ModulePanel::addChoiceFader (const char* paramID, const juce::Stri
 juce::ToggleButton& ModulePanel::addToggle (const char* paramID, const juce::String& labelText)
 {
     auto toggle = std::make_unique<juce::ToggleButton> (labelText);
+    toggle->setName (labelText);
+    toggle->getProperties().set ("cueDarkCard", true);
+    toggle->setColour (juce::ToggleButton::tickColourId, accent);
     addAndMakeVisible (*toggle);
     buttonAttachments.push_back (
         std::make_unique<juce::AudioProcessorValueTreeState::ButtonAttachment> (
@@ -292,8 +516,9 @@ juce::ToggleButton& ModulePanel::addToggle (const char* paramID, const juce::Str
 juce::Label& ModulePanel::addStatic (const juce::String& text, float fontHeight, bool bright)
 {
     auto label = std::make_unique<juce::Label> (juce::String(), text.toUpperCase());
-    label->setFont (monoFont (fontHeight));
-    label->setColour (juce::Label::textColourId, bright ? colours::cream : colours::creamDim);
+    label->setFont (uiFont (fontHeight, bright));
+    label->setColour (juce::Label::textColourId,
+                      bright ? juce::Colour (0xfff4f7fb) : juce::Colour (0xff9aa7b8));
     label->setJustificationType (juce::Justification::centred);
     label->setInterceptsMouseClicks (false, false);
     addAndMakeVisible (*label);
@@ -307,7 +532,9 @@ void ModulePanel::placeKnob (juce::Slider& s, juce::Rectangle<int> cell, int kno
 {
     // Knob + label move as one unit, label hugging the knob's bottom edge.
     constexpr int labelH = 15, gap = 1;
-    const int k = juce::jmin (knobSize, juce::jmax (24, cell.getHeight() - labelH - gap));
+    const int k = juce::jmin (knobSize,
+                              juce::jmax (20, juce::jmin (cell.getWidth() - 4,
+                                                         cell.getHeight() - labelH - gap)));
 
     auto unit = cell.withSizeKeepingCentre (cell.getWidth(), k + gap + labelH);
     s.setBounds (unit.removeFromTop (k).withSizeKeepingCentre (k, k));
@@ -333,6 +560,37 @@ void ModulePanel::placeFaderH (juce::Slider& s, juce::Rectangle<int> cell, int l
         l->setBounds (labelArea);
         l->setJustificationType (juce::Justification::centredLeft);
     }
+}
+
+void ModulePanel::setControlVisible (juce::Slider& slider, bool shouldBeVisible)
+{
+    slider.setVisible (shouldBeVisible);
+    if (const auto it = labelFor.find (&slider); it != labelFor.end() && it->second != nullptr)
+        it->second->setVisible (shouldBeVisible);
+}
+
+void ModulePanel::setControlAlpha (juce::Slider& slider, float alpha)
+{
+    alpha = juce::jlimit (0.0f, 1.0f, alpha);
+    slider.setAlpha (alpha);
+    if (const auto it = labelFor.find (&slider); it != labelFor.end() && it->second != nullptr)
+        it->second->setAlpha (alpha);
+}
+
+void ModulePanel::setControlLabelColour (juce::Slider& slider, juce::Colour colour)
+{
+    if (const auto it = labelFor.find (&slider); it != labelFor.end() && it->second != nullptr)
+        it->second->setColour (juce::Label::textColourId, colour);
+}
+
+void ModulePanel::setControlVisible (juce::ToggleButton& toggle, bool shouldBeVisible)
+{
+    toggle.setVisible (shouldBeVisible);
+}
+
+void ModulePanel::setControlAlpha (juce::ToggleButton& toggle, float alpha)
+{
+    toggle.setAlpha (juce::jlimit (0.0f, 1.0f, alpha));
 }
 
 //==============================================================================

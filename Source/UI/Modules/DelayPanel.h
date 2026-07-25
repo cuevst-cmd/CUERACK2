@@ -31,7 +31,7 @@ namespace cue
             const auto cxL   = b.getX() + b.getWidth() * 0.26f;
             const auto cxR   = b.getX() + b.getWidth() * 0.74f;
 
-            const auto accent = colours::cueViolet;
+            const auto accent = colours::cuePurple;
             const auto wob    = 1.4f * std::sin (phase * 2.1f);
 
             // tape path between reels (sags slightly, wobbles with wow)
@@ -79,6 +79,9 @@ namespace cue
 
         void timerCallback() override
         {
+            if (! isShowing())
+                return;
+
             const auto on   = get (pid::dlyOn) > 0.5f;
             const auto time = juce::jmax (30.0f, get (pid::dlyTime));
 
@@ -111,9 +114,17 @@ namespace cue
     {
     public:
         explicit DelayPanel (juce::AudioProcessorValueTreeState& s)
-            : ModulePanel (s, "TAPE DELAY", pid::dlyOn, colours::cueViolet)
+            : ModulePanel (s, "TAPE DELAY", pid::dlyOn, colours::cuePurple)
         {
             addAndMakeVisible (reels);
+
+            sync.setTooltip ("Use host tempo and the selected note division");
+            pingPong.setTooltip ("Alternate repeats between the left and right channels");
+            sync.onStateChange = [this] { updateTimingControls(); };
+
+            updateTimingControls();
+            updateDetailControls();
+            enableDetailsMode();
         }
 
     private:
@@ -127,23 +138,81 @@ namespace cue
 
         TapeReels reels { apvts };
 
+        static juce::Rectangle<int> interpolate (juce::Rectangle<int> from,
+                                                  juce::Rectangle<int> to,
+                                                  float amount)
+        {
+            const auto mix = [amount] (int a, int b)
+            {
+                return juce::roundToInt ((float) a + ((float) b - (float) a) * amount);
+            };
+            return { mix (from.getX(), to.getX()), mix (from.getY(), to.getY()),
+                     mix (from.getWidth(), to.getWidth()),
+                     mix (from.getHeight(), to.getHeight()) };
+        }
+
+        static juce::Rectangle<int> gridCell (juce::Rectangle<int> grid, int column, int row)
+        {
+            const auto left = grid.getX() + grid.getWidth() * column / 2;
+            const auto right = grid.getX() + grid.getWidth() * (column + 1) / 2;
+            const auto top = grid.getY() + grid.getHeight() * row / 2;
+            const auto bottom = grid.getY() + grid.getHeight() * (row + 1) / 2;
+            return { left, top, right - left, bottom - top };
+        }
+
+        void updateTimingControls()
+        {
+            const auto synced = sync.getToggleState();
+            setControlVisible (time, ! synced);
+            setControlVisible (division, synced);
+        }
+
+        void updateDetailControls()
+        {
+            const auto detail = getDetailsAmount();
+            const auto visible = shouldShowDetailControls();
+            setControlVisible (pingPong, visible);
+            setControlAlpha (pingPong, detail);
+            pingPong.setInterceptsMouseClicks (detail > 0.94f, false);
+            pingPong.setWantsKeyboardFocus (detail > 0.94f);
+        }
+
+        void cardDetailsChanged() override { updateDetailControls(); }
+
         void layoutContent (juce::Rectangle<int> area) override
         {
-            reels.setBounds (area.removeFromTop (juce::jmax (56, area.getHeight() - 250)));
+            if (area.getWidth() < 120 || area.getHeight() < 44)
+                return;
 
-            auto row1 = area.removeFromTop (juce::jmin (140, area.getHeight() - 110));
-            auto timeCell = row1.removeFromLeft (row1.getWidth() / 2);
-            placeKnob (time, timeCell, 72);
+            const auto detail = getDetailsAmount();
+            const auto heroWidth = juce::jlimit (96, 205,
+                juce::roundToInt ((float) area.getWidth() * 0.43f));
+            auto visual = area.removeFromLeft (heroWidth);
+            area.removeFromLeft (8);
 
-            auto side = row1.reduced (8, 4);
-            sync.setBounds (side.removeFromTop (20));
-            pingPong.setBounds (side.removeFromBottom (20));
-            placeKnob (division, side, 40);
+            auto modes = visual.removeFromBottom (24).reduced (5, 1);
+            reels.setBounds (visual.reduced (3, 2));
 
-            const int colW = area.getWidth() / 3;
-            placeKnob (feedback, area.removeFromLeft (colW), 50);
-            placeKnob (tone,     area.removeFromLeft (colW), 50);
-            placeKnob (mix,      area, 50);
+            const auto compactSync = modes.withSizeKeepingCentre (
+                juce::jmin (82, modes.getWidth()), 20);
+            auto expandedSync = modes.removeFromLeft (modes.getWidth() / 2).reduced (2, 0);
+            auto expandedPingPong = modes.reduced (2, 0);
+            sync.setBounds (interpolate (compactSync, expandedSync, detail));
+            pingPong.setBounds (expandedPingPong);
+
+            const auto cell = gridCell (area, 0, 0);
+            const auto knobSize = juce::jmin (50, juce::jmax (24,
+                juce::jmin (cell.getWidth() - 6, cell.getHeight() - 16)));
+
+            const auto timingCell = gridCell (area, 0, 0);
+            placeKnob (time, timingCell, knobSize);
+            placeKnob (division, timingCell, knobSize);
+            placeKnob (feedback, gridCell (area, 1, 0), knobSize);
+            placeKnob (tone, gridCell (area, 0, 1), knobSize);
+            placeKnob (mix, gridCell (area, 1, 1), knobSize);
+
+            updateTimingControls();
+            updateDetailControls();
         }
 
         JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR (DelayPanel)

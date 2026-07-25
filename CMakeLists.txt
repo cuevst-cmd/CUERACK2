@@ -104,8 +104,14 @@ target_sources(CUERACK
         Source/UI/CueLookAndFeel.cpp
         Source/UI/ModulePanel.cpp
         Source/UI/RackToolbar.cpp
+        Source/UI/RackPresetManager.cpp
         Source/UI/UpdateChecker.cpp
         Source/UI/VisualizerOrb.cpp)
+
+juce_add_binary_data(CueRackBinaryAssets
+    NAMESPACE CueRackBinaryData
+    SOURCES
+        Source/Assets/cue_logo.svg)
 
 target_include_directories(CUERACK PRIVATE Source)
 
@@ -126,6 +132,7 @@ target_compile_definitions(CUERACK
 
 target_link_libraries(CUERACK
     PRIVATE
+        CueRackBinaryAssets
         juce::juce_audio_utils
         juce::juce_dsp
         juce::juce_opengl

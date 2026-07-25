@@ -4,12 +4,15 @@ Rack-style multi-effects plugin (AU / VST3 / Standalone) with a GPU-rendered
 "CUE ORB" visualizer that fingerprints the current settings and reacts to
 edits and audio.
 
-Signal chain: `IN > EQ > COMP > CRUSH > DELAY > REVERB > IMAGER > LIMITER > OUT`
+Signal chain: `IN > DRAG-ORDERED AUDIO MODULES > OUT`. Moving a panel changes
+the audible serial order using a lock-free, fixed-size route snapshot.
 
-The dynamics modules emulate API hardware behavior (2500-style compressor
-with Thrust and FF/FB modes, 550B-style proportional-Q EQ, shared 2520 +
-transformer "IronStage" saturation) — see `docs/API_SOUND_RESEARCH.md`. The
-LIMITER is a multiband maximizer in the spirit of the Waves L3: a 4-band
+The compressor is a CUE optical/tube design with stereo-linked,
+program-dependent gain reduction and an antialiased valve/transformer wet
+path; its legacy Thrust, knee and FF/FB controls remain automation-compatible
+— see `docs/OPTO_TUBE_COMPRESSOR.md`. The EQ retains its API-inspired
+proportional-Q curves and the LIMITER is a multiband maximizer in the spirit
+of the Waves L3: a 4-band
 allpass-compensated Linkwitz-Riley split feeds per-band look-ahead brickwalls,
 summed into a true-peak-aware final brickwall, with an ARC-style auto release
 (AUTO) and inter-sample-peak ceiling (TP) — see
@@ -81,7 +84,8 @@ Source/
   UI/
     CueLookAndFeel.*       charcoal/cream visual language
     ModulePanel.*          base panel: plate, screws, power switch, control factories
-    Modules/*.h            the 8 panels (7 FX + master)
+    RackPatchBay.*         animated signal-order cables and FX jack field
+    Modules/*.h            12 FX panels plus CUE and master
 ```
 
 ## UI notes
@@ -98,7 +102,15 @@ Source/
   hardware switches. Drag any knob to see its value in a popup.
 - HALFTIME can tempo-sync its grain window to the host in bars (SYNC + BARS:
   1/2, 1, 2, 4, 8); unsynced it uses the WINDOW ms knob.
-- Patch cables are decorative (accent colours: orange/blue/green/purple).
+- The animated patch bay mirrors the draggable DSP order with fixed FX jacks,
+  colour-coded cables, bypass state, and directional signal pulses.
+- The performance strip adds latency-matched global **RACK** bypass and **MIX**,
+  plus four automatable preset macros: **CHARACTER**, **MOTION**, **SPACE**, and
+  **FINISH**.
+- The header includes categorized factory/user rack browsing, previous/next,
+  named saves, parameter undo/redo, and two complete A/B comparison snapshots.
+- Factory starting points are organized for mix bus, vocal, drum, bass/808,
+  sample, utility, and creative workflows.
 
 ## Releasing updates
 

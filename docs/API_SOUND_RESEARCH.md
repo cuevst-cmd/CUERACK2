@@ -2,6 +2,12 @@
 
 Reference for the DSP implementation phase. The UI being built now already exposes the parameters these findings call for, so the DSP drops in behind the existing knobs.
 
+> Compressor note: these 2500 notes describe the original/legacy model. The
+> current compressor keeps those automation IDs and useful sidechain options,
+> but its gain element and colour path are now the optical/tube design detailed
+> in `OPTO_TUBE_COMPRESSOR.md`. The API research still applies to the EQ,
+> limiter and shared IronStage users.
+
 ## What makes the API sound
 
 Every API unit runs the signal through the same all-discrete building blocks: the 2520 discrete op-amp and custom input/output transformers. The result is described consistently as forward aggressive mids, solid tight lows, and a subtle harmonic thickening that scales with level ("punch"). An emulation therefore has two halves: a clean core algorithm (compression curve, EQ curve) plus a shared "iron" output-stage coloration block. UAD's own API emulations advertise exactly this: modeling the discrete circuit path, the custom transformers, the 2510/2520 op-amps, band interactions, and clip points.
@@ -24,7 +30,7 @@ DSP approach (standard technique from the KVR/Variety-of-Sound literature):
 
 Plan: build this once as a reusable `IronStage` DSP block (2520 clip + transformer LF saturation, oversampled) and place it at the output of the dynamics modules.
 
-## Round 2 findings (UAD/Waves deep-dive) — implemented
+## Round 2 findings (UAD/Waves deep-dive) — legacy compressor model
 
 From the UAD and Waves 2500 documentation: Thrust is a patented sidechain
 filter with a **10 dB/decade rising tilt** (the exact inverse of the pink
@@ -35,8 +41,9 @@ feed-forward RMS. The hardware ratio ladder ends at **infinity:1**. Knees:
 HARD = immediate ratio, MED = slight fade-in, SOFT = "over-easy" gradual
 approach.
 
-All of this is now implemented in `ApiCompressor` (tilt sections normalised
-at 1 kHz so threshold calibration holds), and `ApiLimiter` is a 2 ms
+This detector/control contract was implemented in the first `ApiCompressor`
+and is deliberately retained around the new optical core (tilt sections remain
+normalised at 1 kHz so threshold calibration holds). `ApiLimiter` is a 2 ms
 lookahead brickwall (sliding-window maximum + smoothed envelope + true
 ceiling clamp, constant reported latency). Verified numerically by
 `Source/DSP/tests/DynamicsTests.cpp` — ratio accuracy, LIM mode, unity below
@@ -68,7 +75,8 @@ The parameters on our Compressor panel map 1:1 to the 2500:
 
 ## Mapping to CUE RACK modules
 
-- **Compressor** = API 2500 model (thrust, FF/FB, knee, stepped attack/ratio, makeup, mix)
+- **Compressor** = CUE optical/tube model with the legacy Thrust, FF/FB, knee,
+  stepped attack/ratio, gain and mix automation contract
 - **Limiter** = fast feed-forward peak limiter + 2520-style clip stage (API-flavored, not a specific unit)
 - **EQ** = 550B-style 4-band proportional-Q, stepped frequencies, ±12 dB, LF/HF shelf switches
 - **Reverb / Delay / Crusher / Imager** = clean digital; optionally run the IronStage lightly on their outputs for glue

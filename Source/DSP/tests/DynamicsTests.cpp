@@ -1,15 +1,19 @@
 // ============================================================================
-// DynamicsTests — offline verification harness for ApiCompressor + ApiLimiter.
+// DynamicsTests — offline verification harness for the optical/tube compressor
+// and ApiLimiter.
 // Not part of the plugin build; compiled standalone against the JUCE modules:
 //
 //   g++ -O1 -std=c++17 -I <JUCE>/modules -I <repo>/Source \
 //       -DJUCE_GLOBAL_MODULE_SETTINGS_INCLUDED=1 -DJUCE_STANDALONE_APPLICATION=1 \
 //       DynamicsTests.cpp juce_core.o juce_events.o juce_audio_basics.o juce_dsp.o \
-//       -pthread -ldl -lrt -o dyntests && ./dyntests
+//       -pthread -o dyntests && ./dyntests
+// Add any platform libraries required by the local JUCE build.
 // ============================================================================
 
 #include <cstdio>
 #include <cmath>
+#include <algorithm>
+#include <limits>
 #include "DSP/ApiCompressor.h"
 #include "DSP/ApiLimiter.h"
 
@@ -138,7 +142,8 @@ static void testCompressorBelowThreshold()
 
 static void testCompressorModes()
 {
-    // NEW (FF/RMS) vs OLD (FB/peak) must produce different GR
+    // FF/RMS and FB/peak use different detector paths, but both must retain
+    // the selected steady-state transfer after peak-to-RMS calibration.
     MAKE_COMP(c1);
     runSine (1000.0, juce::Decibels::decibelsToGain (-6.0f), 1.5, [&] (auto& b)
     {
@@ -153,7 +158,8 @@ static void testCompressorModes()
     });
     const auto ff = c1.getGainReductionDb(), fb = c2.getGainReductionDb();
     std::printf ("    (FF GR %.2f dB, FB GR %.2f dB)\n", ff, fb);
-    checkTrue (std::abs (ff - fb) > 1.0 && fb > ff, "comp: OLD (feedback) gentler than NEW");
+    checkTrue (std::abs (ff - fb) < 1.0 && ff < -6.0f && fb < -6.0f,
+               "comp: FF/FB modes retain calibrated steady-state ratio");
 }
 
 static void testThrust()
@@ -184,6 +190,102 @@ static void testThrust()
     });
     check (std::abs (k1.getGainReductionDb() - (-8.25)) < 1.5,
            "comp: Thrust calibrated at 1 kHz", k1.getGainReductionDb(), -8.25, 1.5);
+}
+
+static float compressorTailAfterBurst (double burstSeconds)
+{
+    MAKE_COMP(comp);
+
+    runSine (1000.0, juce::Decibels::decibelsToGain (-6.0f), burstSeconds, [&] (auto& b)
+    {
+        comp.setParams (-20.0f, 3, 5, 0.10f, 1, 0, false, 0.0f, 1.0f);
+        comp.process (b);
+    });
+
+    juce::AudioBuffer<float> silence (2, kBlock);
+    auto remaining = (int) (0.12 * kSr);
+    while (remaining > 0)
+    {
+        const auto n = std::min (kBlock, remaining);
+        silence.setSize (2, n, false, false, true);
+        silence.clear();
+        comp.setParams (-20.0f, 3, 5, 0.10f, 1, 0, false, 0.0f, 1.0f);
+        comp.process (silence);
+        remaining -= n;
+    }
+
+    return -comp.getGainReductionDb();
+}
+
+static void testOpticalMemory()
+{
+    const auto shortTail = compressorTailAfterBurst (0.025);
+    const auto sustainedTail = compressorTailAfterBurst (1.0);
+    std::printf ("    (GR after 120ms silence: short %.2f dB, sustained %.2f dB)\n",
+                 shortTail, sustainedTail);
+    checkTrue (sustainedTail > shortTail + 1.5f,
+               "comp: sustained audio charges slower optical release memory");
+}
+
+static void testTubePathAndParallelMix()
+{
+    MAKE_COMP(offComp);
+    juce::AudioBuffer<float> bypassed (2, kBlock), bypassReference (2, kBlock);
+    for (int i = 0; i < kBlock; ++i)
+    {
+        const auto sample = 0.7f * std::sin ((float) i * 0.173f);
+        bypassed.setSample (0, i, sample);
+        bypassed.setSample (1, i, -sample * 0.63f);
+    }
+    bypassReference.makeCopyOf (bypassed);
+    offComp.setParams (-30.0f, 6, 0, 2.0f, 0, 2, true, 24.0f, 1.0f);
+    offComp.setEnabled (false);
+    offComp.process (bypassed);
+    float bypassError = 0.0f;
+    for (int ch = 0; ch < bypassed.getNumChannels(); ++ch)
+        for (int i = 0; i < bypassed.getNumSamples(); ++i)
+            bypassError = std::max (bypassError, std::abs (bypassed.getSample (ch, i)
+                                                          - bypassReference.getSample (ch, i)));
+    check (bypassError < 1.0e-7f, "comp: initial power bypass is bit-transparent",
+           bypassError, 0.0, 1.0e-7);
+
+    // Once the 30 ms control ramp settles, MIX=0 must be the untouched input.
+    MAKE_COMP(dryComp);
+    const auto dryOut = runSine (997.0, juce::Decibels::decibelsToGain (-6.0f), 0.25, [&] (auto& b)
+    {
+        dryComp.setParams (10.0f, 1, 3, 0.3f, 2, 0, false, 24.0f, 0.0f);
+        dryComp.process (b);
+    });
+    const auto dryDb = rmsDbLastPortion (dryOut, 0.40);
+    check (std::abs (dryDb - (-9.01)) < 0.08,
+           "comp: MIX=0 settles to exact dry level", dryDb, -9.01, 0.08);
+
+    // Pathological gain is allowed to colour heavily but the analogue rail
+    // must keep finite input bounded even if the rack limiter comes first.
+    MAKE_COMP(hotComp);
+    float maxSample = 0.0f;
+    const auto hotOut = runSine (211.0, juce::Decibels::decibelsToGain (12.0f), 0.5, [&] (auto& b)
+    {
+        hotComp.setParams (10.0f, 1, 3, 0.3f, 2, 0, false, 24.0f, 1.0f);
+        hotComp.process (b);
+        for (int ch = 0; ch < b.getNumChannels(); ++ch)
+            for (int i = 0; i < b.getNumSamples(); ++i)
+                maxSample = std::max (maxSample, std::abs (b.getSample (ch, i)));
+    });
+    checkTrue (! hasNanOrInf (hotOut), "comp: hot tube path remains finite");
+    check (maxSample < 9.0f, "comp: analogue output rail is bounded",
+           maxSample, 8.0, 1.0);
+
+    MAKE_COMP(hostileComp);
+    juce::AudioBuffer<float> hostile (2, 32);
+    for (int ch = 0; ch < hostile.getNumChannels(); ++ch)
+        for (int i = 0; i < hostile.getNumSamples(); ++i)
+            hostile.setSample (ch, i, (i & 1) != 0
+                                      ? std::numeric_limits<float>::max()
+                                      : -std::numeric_limits<float>::max());
+    hostileComp.setParams (10.0f, 6, 0, 0.05f, 0, 0, false, 24.0f, 1.0f);
+    hostileComp.process (hostile);
+    checkTrue (! hasNanOrInf (hostile), "comp: maximum finite float input cannot create NaN");
 }
 
 //==============================================================================
@@ -269,6 +371,8 @@ int main()
     testCompressorBelowThreshold();
     testCompressorModes();
     testThrust();
+    testOpticalMemory();
+    testTubePathAndParallelMix();
     std::printf ("\n");
     testLimiterBrickwall();
     testLimiterLatency();

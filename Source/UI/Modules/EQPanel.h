@@ -3,100 +3,190 @@
 #include "UI/ModulePanel.h"
 #include "Parameters.h"
 
+#include <array>
+
 namespace cue
 {
-    // API 550B-inspired bands, API 560-style vertical sliders.
-    // Each band is its own soft-hued zone, warm lows -> icy highs.
+    // Ten fixed octave bands presented like a compact console graphic EQ.
+    // Every fader is APVTS-bound; range tinting is purely message-thread UI.
     class EQPanel final : public ModulePanel
     {
     public:
-        explicit EQPanel (juce::AudioProcessorValueTreeState& s)
-            : ModulePanel (s, "EQ", pid::eqOn, colours::cueSand)
+        explicit EQPanel (juce::AudioProcessorValueTreeState& state)
+            : ModulePanel (state, "GRAPHIC EQ", pid::eqOn, colours::cueBlue)
         {
-            for (int i = 0; i < 4; ++i)
+            // The board gives EQ a wide span; keep the shared floating-card
+            // shell and spend that width on the ten continuous bands.
+            setRackHardwareVisible (false);
+            setDarkCardChrome (true);
+            applyBandColours();
+
+            for (int band = 0; band < graphic_eq::bandCount; ++band)
             {
-                freqSliders[i]->setColour (juce::Slider::thumbColourId, bandHues[i]);
-                gainSliders[i]->setColour (juce::Slider::thumbColourId, bandHues[i]);
-                bandLabels[i]->setColour (juce::Label::textColourId, bandHues[i]);
+                const auto frequency = graphic_eq::frequencyLabels[(size_t) band];
+                const auto range = band < 3 ? "LOW / SWELL"
+                                 : band < 5 ? "LOW-MID / BODY"
+                                 : band < 8 ? "MID-HIGH / EDGE"
+                                            : "HIGH / SHIMMER";
+                faders[(size_t) band]->setTooltip (
+                    juce::String (frequency) + " Hz  |  " + range + "  |  Double-click: 0 dB");
+                faders[(size_t) band]->getProperties().set ("cueGraphicEqFader", true);
             }
         }
 
+        void refreshColours() override
+        {
+            ModulePanel::refreshColours();
+            applyBandColours();
+            repaint();
+        }
+
     private:
-        // CUE ramp within the EQ: hot lows -> warm-white highs
-        inline static const juce::Colour bandHues[4] { colours::cueEmber,
-                                                       colours::cueMid,
-                                                       colours::cueSand,
-                                                       colours::cueWhite };
+        juce::Slider& gain31  { addFader (graphic_eq::gain31Id,  "", " dB") };
+        juce::Slider& gain63  { addFader (graphic_eq::gain63Id,  "", " dB") };
+        juce::Slider& gain125 { addFader (graphic_eq::gain125Id, "", " dB") };
+        juce::Slider& gain250 { addFader (graphic_eq::gain250Id, "", " dB") };
+        juce::Slider& gain500 { addFader (graphic_eq::gain500Id, "", " dB") };
+        juce::Slider& gain1k  { addFader (graphic_eq::gain1kId,  "", " dB") };
+        juce::Slider& gain2k  { addFader (graphic_eq::gain2kId,  "", " dB") };
+        juce::Slider& gain4k  { addFader (graphic_eq::gain4kId,  "", " dB") };
+        juce::Slider& gain8k  { addFader (graphic_eq::gain8kId,  "", " dB") };
+        juce::Slider& gain16k { addFader (graphic_eq::gain16kId, "", " dB") };
 
-        juce::Slider* freqSliders[4] { &addChoiceFader (pid::eqB1Freq, "FREQ", eqB1Freqs, " HZ"),
-                                       &addChoiceFader (pid::eqB2Freq, "FREQ", eqB2Freqs, " HZ"),
-                                       &addChoiceFader (pid::eqB3Freq, "FREQ", eqB3Freqs, " HZ"),
-                                       &addChoiceFader (pid::eqB4Freq, "FREQ", eqB4Freqs, " HZ") };
+        std::array<juce::Slider*, graphic_eq::bandCount> faders
+        {
+            &gain31, &gain63, &gain125, &gain250, &gain500,
+            &gain1k, &gain2k, &gain4k, &gain8k, &gain16k
+        };
 
-        juce::Slider* gainSliders[4] { &addFader (pid::eqB1Gain, "GAIN", " DB"),
-                                       &addFader (pid::eqB2Gain, "GAIN", " DB"),
-                                       &addFader (pid::eqB3Gain, "GAIN", " DB"),
-                                       &addFader (pid::eqB4Gain, "GAIN", " DB") };
+        std::array<juce::Rectangle<int>, graphic_eq::bandCount> bandCells {};
+        std::array<juce::Rectangle<int>, 4> groupRects {};
+        juce::Rectangle<int> scaleRect;
+        juce::Rectangle<int> faderRect;
 
-        // Band names double as orb-language: each describes the frequency
-        // range AND the alteration it makes to the CUE orb
-        juce::Label* bandLabels[4] { &addStatic ("SWELL", 12.5f, true),
-                                     &addStatic ("BODY", 12.5f, true),
-                                     &addStatic ("EDGE", 12.5f, true),
-                                     &addStatic ("SHIMMER", 12.5f, true) };
+        static juce::Colour primaryInk()   { return juce::Colour (0xfff4f7fb); }
+        static juce::Colour secondaryInk() { return juce::Colour (0xff9aa7b8); }
 
-        juce::Label* rangeLabels[4] { &addStatic ("LF 30-400", 8.5f),
-                                      &addStatic ("LMF 75-1K", 8.5f),
-                                      &addStatic ("HMF 800-6K5", 8.5f),
-                                      &addStatic ("HF 2K5-20K", 8.5f) };
+        static juce::Colour colourForBand (int band)
+        {
+            if (band < 3) return colours::cueRed;
+            if (band < 5) return colours::cueYellow;
+            if (band < 8) return colours::cueBlue;
+            return colours::cueCyan;
+        }
 
-        juce::ToggleButton& lfShelf { addToggle (pid::eqLfShelf, "LF SHELF") };
-        juce::ToggleButton& hfShelf { addToggle (pid::eqHfShelf, "HF SHELF") };
-
-        juce::Rectangle<int> bandRects[4];
+        void applyBandColours()
+        {
+            for (int band = 0; band < graphic_eq::bandCount; ++band)
+                faders[(size_t) band]->setColour (juce::Slider::thumbColourId,
+                                                  colourForBand (band));
+        }
 
         void layoutContent (juce::Rectangle<int> area) override
         {
-            auto toggleRow = area.removeFromBottom (22);
-            area.removeFromBottom (4);
-
-            lfShelf.setBounds (toggleRow.removeFromLeft (toggleRow.getWidth() / 2).reduced (14, 0));
-            hfShelf.setBounds (toggleRow.reduced (14, 0));
-
-            const int colW = area.getWidth() / 4;
-            for (int i = 0; i < 4; ++i)
+            if (area.isEmpty())
             {
-                auto col     = area.removeFromLeft (colW);
-                bandRects[i] = col.reduced (3, 0);
-
-                col.reduce (6, 4);
-                bandLabels[i]->setBounds (col.removeFromTop (16));
-                rangeLabels[i]->setBounds (col.removeFromTop (11));
-                col.removeFromTop (2);
-
-                auto left = col.removeFromLeft (col.getWidth() / 2);
-                placeFader (*freqSliders[i], left);
-                placeFader (*gainSliders[i], col);
+                for (auto* fader : faders)
+                    fader->setBounds (juce::Rectangle<int>());
+                for (auto& cell : bandCells)
+                    cell = {};
+                for (auto& rect : groupRects)
+                    rect = {};
+                scaleRect = {};
+                faderRect = {};
+                return;
             }
+
+            // Prevent an ultra-wide host window from stretching ten faders
+            // into ten unrelated islands. The card can grow with the board,
+            // while the working deck remains a cohesive console strip.
+            auto deck = area;
+            if (deck.getWidth() > 1200)
+                deck = deck.withSizeKeepingCentre (1200, deck.getHeight());
+
+            scaleRect = deck.removeFromLeft (36);
+            auto bandsArea = deck;
+            auto headerRow = bandsArea.removeFromTop (15);
+            auto frequencyRow = bandsArea.removeFromBottom (18);
+            faderRect = bandsArea.reduced (0, 1);
+
+            for (int band = 0; band < graphic_eq::bandCount; ++band)
+            {
+                const auto left = deck.getX() + deck.getWidth() * band / graphic_eq::bandCount;
+                const auto right = deck.getX() + deck.getWidth() * (band + 1) / graphic_eq::bandCount;
+                bandCells[(size_t) band] = { left, headerRow.getY(), right - left,
+                                             frequencyRow.getBottom() - headerRow.getY() };
+
+                const juce::Rectangle<int> sliderCell (left, faderRect.getY(),
+                                                       right - left, faderRect.getHeight());
+                faders[(size_t) band]->setBounds (sliderCell.reduced (4, 0));
+            }
+
+            const auto groupRect = [this] (int first, int last)
+            {
+                return bandCells[(size_t) first]
+                    .getUnion (bandCells[(size_t) last])
+                    .reduced (2, 0);
+            };
+            groupRects[0] = groupRect (0, 2);
+            groupRects[1] = groupRect (3, 4);
+            groupRects[2] = groupRect (5, 7);
+            groupRects[3] = groupRect (8, 9);
         }
 
         void paintContent (juce::Graphics& g, juce::Rectangle<int>) override
         {
-            // One soft zone per band, sharp-edged, sitting under its controls
-            for (int i = 0; i < 4; ++i)
+            if (faderRect.isEmpty())
+                return;
+
+            static constexpr const char* groupNames[]
             {
-                if (bandRects[i].getWidth() < 30 || bandRects[i].getHeight() < 30)
-                    continue;
+                "LOW", "LOW MID", "PRESENCE", "AIR"
+            };
+            static constexpr int firstBands[] { 0, 3, 5, 8 };
 
-                const auto z = bandRects[i].toFloat();
-                g.setColour (bandHues[i].withAlpha (0.06f));
-                g.fillRect (z);
-                g.setColour (bandHues[i].withAlpha (0.30f));
-                g.drawRect (z.reduced (0.5f), 1.0f);
+            for (int group = 0; group < 4; ++group)
+            {
+                const auto colour = colourForBand (firstBands[group]);
+                const auto rect = groupRects[(size_t) group].toFloat();
+                g.setColour (colour.withAlpha (isLight() ? 0.065f : 0.105f));
+                g.fillRoundedRectangle (rect, 4.0f);
+                g.setColour (colour.withAlpha (isLight() ? 0.28f : 0.36f));
+                g.drawRoundedRectangle (rect, 4.0f, 0.9f);
 
-                // Hue chip at the top edge of each zone
-                g.setColour (bandHues[i]);
-                g.fillRect (z.getCentreX() - 12.0f, z.getY() + 1.5f, 24.0f, 2.5f);
+                g.setColour (colour.brighter (0.25f));
+                g.setFont (uiFont (8.8f, true));
+                auto groupHeader = groupRects[(size_t) group];
+                g.drawText (groupNames[group], groupHeader.removeFromTop (15),
+                            juce::Justification::centred, false);
+            }
+
+            // Shared scale and a stronger unity line keep ten faders readable
+            // without repeating labels in every narrow band.
+            g.setColour (primaryInk().withAlpha (0.28f));
+            g.drawHorizontalLine (faderRect.getCentreY(),
+                                  (float) faderRect.getX(), (float) faderRect.getRight());
+
+            g.setFont (monoFont (8.4f, true));
+            const auto drawScale = [&] (const juce::String& text, int centreY, bool unity)
+            {
+                g.setColour ((unity ? primaryInk() : secondaryInk())
+                                 .withAlpha (unity ? 0.90f : 0.70f));
+                g.drawText (text, scaleRect.withY (centreY - 7).withHeight (14),
+                            juce::Justification::centredRight, false);
+            };
+            drawScale ("+12", faderRect.getY() + 3, false);
+            drawScale ("0", faderRect.getCentreY(), true);
+            drawScale ("-12", faderRect.getBottom() - 3, false);
+
+            for (int band = 0; band < graphic_eq::bandCount; ++band)
+            {
+                auto cell = bandCells[(size_t) band];
+                auto label = cell.removeFromBottom (18);
+                g.setColour (colourForBand (band).brighter (0.25f).withAlpha (0.96f));
+                g.setFont (monoFont (9.2f, true));
+                g.drawText (graphic_eq::frequencyLabels[(size_t) band], label,
+                            juce::Justification::centred, false);
             }
         }
 

@@ -13,6 +13,7 @@
 #include "DSP/CueHalftime.h"
 #include "DSP/CueAmp.h"
 #include "DSP/MeterProbe.h"
+#include <array>
 
 //==============================================================================
 class CueRackAudioProcessor final : public juce::AudioProcessor
@@ -56,7 +57,7 @@ public:
 
     //==============================================================================
     // UI hooks
-    float getOutputLevel() const            { return outputLevel.load(); }
+    float getOutputLevel()                  { return outputLevel.exchange (0.0f, std::memory_order_relaxed); }
     float getCompGainReductionDb() const    { return comp.getGainReductionDb(); }
     float getLimiterGainReductionDb() const { return limiter.getGainReductionDb(); }
     int   getLimiterNumBands() const        { return limiter.getNumBands(); }
@@ -66,17 +67,42 @@ public:
     cue::dsp::MasterMeters readMasterMeters()   { return meterProbe.read(); }
     void resetIntegratedLoudness()              { meterProbe.resetIntegrated(); }
 
+    // UI thread: publish a validated visual rack order to the audio thread.
+    // Fixed-size atomics avoid locks, allocation, and ValueTree access in processBlock().
+    void setRackOrderFromUi (const juce::StringArray& order);
+    juce::uint32 getStateRevision() const noexcept
+    {
+        return stateRevision.load (std::memory_order_acquire);
+    }
+
+    juce::UndoManager& getUndoManager() noexcept { return undoManager; }
+
     //==============================================================================
-    juce::AudioProcessorValueTreeState apvts { *this, nullptr, "PARAMS", cue::createParameterLayout() };
+    juce::UndoManager undoManager { 30000, 50 };
+    juce::AudioProcessorValueTreeState apvts { *this, &undoManager, "PARAMS", cue::createParameterLayout() };
 
 private:
     //==============================================================================
     float pv (const char* paramID) const;   // current plain parameter value
 
-    // Chain: IN > EQ > COMP > CRUSH > CHORUS > FLANGER > FLANGUS
-    //        > TAPE DELAY > REVERB > IMAGER > LIMITER > OUT
+    enum class Module : int
+    {
+        eq, comp, crusher, halftime, amp, chorus, flanger, flangus,
+        delay, reverb, imager, limiter,
+        count
+    };
+
+    static constexpr int numAudioModules = (int) Module::count;
+    void processModule (Module, juce::AudioBuffer<float>&, double bpm, double beatsPerBar,
+                        float character, float motion, float space, float finish);
+    void setDefaultRackOrder() noexcept;
+    void restoreRackOrderFromState();
+
+    // Serial chain order is published from the draggable UI as atomic ranks.
+    // Every audio module remains present exactly once; hidden modules are off
+    // but retain a deterministic position for later restoration.
     cue::dsp::ApiEQ         eq;
-    cue::dsp::ApiCompressor comp;
+    cue::dsp::OptoTubeCompressor comp;
     cue::dsp::CueCrusher    crusher;
     cue::dsp::CueHalftime   halftime;
     cue::dsp::CueAmp        amp;
@@ -89,7 +115,14 @@ private:
     cue::dsp::ApiLimiter    limiter;
     cue::dsp::MeterProbe    meterProbe;
 
-    juce::SmoothedValue<float> inGain, outGain;
+    juce::SmoothedValue<float> inGain, outGain, rackWet;
+    juce::SmoothedValue<float> characterMacro, motionMacro, spaceMacro, finishMacro;
+    juce::AudioBuffer<float> rackDry;
+    std::array<std::vector<float>, 2> rackDryDelay;
+    int rackDryWrite = 0;
+
+    std::array<std::atomic<int>, numAudioModules> rackOrder;
+    std::atomic<juce::uint32> stateRevision { 0 };
     std::atomic<float> outputLevel { 0.0f }, midLevel { 0.0f }, sideLevel { 0.0f };
 
     JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR (CueRackAudioProcessor)
