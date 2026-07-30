@@ -62,6 +62,18 @@ namespace
             dataSize = CueRackBinaryData::sortable_min_jsSize;
             mimeType = "text/javascript";
         }
+        else if (path == "/fonts/ArchivoVariable.ttf")
+        {
+            data = CueRackBinaryData::ArchivoVariable_ttf;
+            dataSize = CueRackBinaryData::ArchivoVariable_ttfSize;
+            mimeType = "font/ttf";
+        }
+        else if (path == "/fonts/ArchivoOFL.txt")
+        {
+            data = CueRackBinaryData::ArchivoOFL_txt;
+            dataSize = CueRackBinaryData::ArchivoOFL_txtSize;
+            mimeType = "text/plain";
+        }
         else if (path == "/cue_logo.svg")
         {
             data = CueRackBinaryData::cue_logo_svg;
@@ -162,6 +174,9 @@ CueRackAudioProcessorEditor::CueRackAudioProcessorEditor (CueRackAudioProcessor&
                         if (auto* obj = data.getDynamicObject())
                             processorRef.setWebEqRangeFromUi (
                                 (int) obj->getProperty ("range"));
+                    })
+                    .withEventListener ("resetLoudnessMeasurement", [this] (juce::var) {
+                        processorRef.resetLoudnessMeasurement();
                     })
                     .withEventListener ("savePreset", [this] (juce::var data) {
                         auto result = juce::var (new juce::DynamicObject());
@@ -292,6 +307,7 @@ void CueRackAudioProcessorEditor::timerCallback()
     telemetryObject->setProperty ("peakR", meters.peakR);
     telemetryObject->setProperty ("lufsI", meters.lufsI);
     telemetryObject->setProperty ("lufsM", meters.lufsM);
+    telemetryObject->setProperty ("truePeakMax", meters.truePeakMaxDbtp);
     telemetryObject->setProperty ("limGr", limGr);
 
     // Dedicated native relay for the compressor VU.  This is a one-way meter

@@ -3,6 +3,15 @@
    HYPER-REALISTIC SKEUOMORPHIC HARDWARE ENGINE (60FPS ULTRA-SMOOTH)
    ========================================================================== */
 
+@font-face {
+  font-family: 'Archivo';
+  src: url('fonts/ArchivoVariable.ttf?v=20260730') format('truetype-variations');
+  font-style: normal;
+  font-weight: 100 900;
+  font-stretch: 62% 125%;
+  font-display: block;
+}
+
 :root {
   /* Sci-Fi Deep Space Palette */
   --sf-bg-space: #07090e;
@@ -22,10 +31,12 @@
   --sf-text-muted: #64748b;
   --sf-text-dim: #334155;
 
-  /* Sci-Fi Typography */
-  --font-orbitron: 'Orbitron', -apple-system, sans-serif;
-  --font-sans: 'Inter', -apple-system, BlinkMacSystemFont, sans-serif;
-  --font-mono: 'JetBrains Mono', monospace;
+  /* Archivo gives the interface a sturdy editorial/industrial voice while
+     retaining clear small labels and a complete UI weight range. */
+  --font-system: 'Archivo', -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
+  --font-orbitron: var(--font-system);
+  --font-sans: var(--font-system);
+  --font-mono: var(--font-system);
 }
 
 /* Global Setup */
@@ -39,6 +50,7 @@
 
 body {
   font-family: var(--font-sans);
+  font-variant-numeric: tabular-nums lining-nums;
   background: var(--sf-bg-space);
   background-image: 
     radial-gradient(circle at 50% 15%, rgba(0, 240, 255, 0.08) 0%, transparent 60%),
@@ -70,10 +82,11 @@ body {
 }
 
 .brand-lockup { display: flex; align-items: center; gap: 12px; }
-.cue-logo { display: flex; align-items: center; gap: 8px; }
-.official-cue-logo { height: 22px; width: auto; filter: drop-shadow(0 0 6px var(--sf-cyan)); }
-.rack-logo-text { font-family: var(--font-orbitron); font-size: 20px; font-weight: 900; letter-spacing: 3px; color: var(--sf-cyan); text-shadow: 0 0 10px var(--sf-cyan); }
-.rack-v2-tag { font-family: var(--font-orbitron); font-size: 13px; font-weight: 900; color: var(--sf-amber); text-shadow: 0 0 10px var(--sf-amber); margin-left: 2px; }
+.cue-logo { display: flex; flex-direction: column; align-items: stretch; gap: 2px; width: 126px; }
+.official-cue-logo { display: block; width: 100%; height: auto; filter: drop-shadow(0 0 6px var(--sf-cyan)); }
+.cue-rack-subline { display: flex; align-items: baseline; justify-content: center; gap: 7px; width: 100%; }
+.rack-logo-text { font-family: var(--font-orbitron); font-size: 9px; line-height: 1; font-weight: 800; letter-spacing: 6px; color: var(--sf-cyan); text-shadow: 0 0 10px var(--sf-cyan); }
+.rack-v2-tag { font-family: var(--font-orbitron); font-size: 7px; line-height: 1; font-weight: 800; letter-spacing: 0.6px; color: var(--sf-amber); text-shadow: 0 0 10px var(--sf-amber); }
 
 /* Header Stereo LED Peak VU Meter */
 .header-vu-container {
@@ -207,11 +220,8 @@ body {
   display: flex; align-items: center; justify-content: space-between;
   background: #04070e; border: 1px solid rgba(0, 240, 255, 0.2);
   padding: 6px 10px; border-radius: 0 !important; font-family: var(--font-mono);
-  transition: all 0.2s ease; cursor: grab; position: relative;
-  touch-action: none;
-}
-.flow-node-item:active {
-  cursor: grabbing;
+  transition: background 0.2s ease, border-color 0.2s ease, opacity 0.2s ease;
+  cursor: pointer; position: relative; touch-action: manipulation;
 }
 .flow-node-item.static-node {
   cursor: default !important;
@@ -226,29 +236,37 @@ body {
   opacity: 0.55;
 }
 
-.flow-node-item.dragging {
-  opacity: 0.4; outline: 1px dashed var(--sf-cyan);
+.flow-effects-list {
+  display: flex; flex-direction: column; gap: 11px; width: 100%;
 }
-.flow-node-item.drag-over {
-  border-color: var(--sf-cyan) !important;
-  box-shadow: 0 0 15px var(--sf-cyan) !important;
-  background: rgba(0, 240, 255, 0.2) !important;
-}
-
-.flow-reorder-btns {
-  display: flex; flex-direction: column; gap: 1px; opacity: 0.4; transition: opacity 0.15s ease;
-}
-.flow-node-item:hover .flow-reorder-btns {
-  opacity: 1;
+.flow-effects-list .flow-node-item:not(:last-child)::after {
+  content: '▼'; position: absolute; left: 50%; bottom: -10px;
+  transform: translateX(-50%); color: #727980; font-size: 6px;
+  line-height: 8px; pointer-events: none;
 }
 
-.flow-btn-up, .flow-btn-down {
-  background: rgba(0, 240, 255, 0.1); border: 1px solid rgba(0, 240, 255, 0.3);
-  color: var(--sf-cyan); width: 18px; height: 18px; font-size: 9px; cursor: pointer;
-  display: flex; align-items: center; justify-content: center; line-height: 1;
+.flow-drag-grip {
+  display: grid; grid-template-columns: repeat(2, 3px); grid-template-rows: repeat(3, 3px);
+  gap: 2px; padding: 4px 5px 4px 2px; cursor: grab; touch-action: none;
+  opacity: 0.55;
 }
-.flow-btn-up:hover, .flow-btn-down:hover {
-  background: var(--sf-cyan); color: #000; box-shadow: 0 0 6px var(--sf-cyan);
+.flow-drag-grip:active { cursor: grabbing; }
+.flow-node-item:hover .flow-drag-grip { opacity: 1; }
+.flow-drag-grip i {
+  display: block; width: 3px; height: 3px; background: currentColor;
+}
+
+.flow-sortable-ghost {
+  opacity: 0.28 !important; border: 1px dashed var(--cue-orange) !important;
+}
+.flow-sortable-chosen {
+  border-color: var(--cue-orange) !important; background: #30353a !important;
+}
+.flow-sortable-drag {
+  cursor: grabbing !important; box-shadow: 0 8px 18px rgba(0, 0, 0, 0.42) !important;
+}
+.flow-effects-list.is-reordering .flow-node-item:not(:last-child)::after {
+  opacity: 0;
 }
 
 .flow-node-left { display: flex; align-items: center; gap: 8px; }
@@ -290,6 +308,7 @@ body {
 /* Permanent Master Module Locked Styling */
 .locked-master-slot {
   order: 99999 !important;
+  grid-column: span 2;
 }
 .locked-master-card {
   border-color: var(--sf-cyan) !important;
@@ -297,6 +316,71 @@ body {
 }
 .locked-master-card .hw-card-header {
   cursor: default !important;
+}
+
+/* The master is a double-width rack unit. Its guide and controls stay in a
+   narrow left bay while the actual loudness readout gets the remaining room. */
+.master-wide-body {
+  flex: 1; min-height: 0; width: 100%;
+  display: grid; grid-template-columns: minmax(215px, 0.72fr) minmax(0, 2fr);
+  gap: 12px;
+}
+.master-guide-panel {
+  min-width: 0; padding: 8px;
+  display: flex; flex-direction: column; gap: 7px;
+  background: rgba(3, 6, 12, 0.72); border: 1px solid rgba(0, 240, 255, 0.2);
+}
+.master-guide-steps {
+  display: flex; flex-direction: column; gap: 5px; padding: 7px 8px;
+  border-left: 2px solid rgba(0, 240, 255, 0.55); background: rgba(0, 240, 255, 0.04);
+  color: #a9bacd; font-family: var(--font-mono); font-size: 7.5px;
+  font-weight: 700; letter-spacing: 0.35px; line-height: 1.15;
+}
+.master-guide-steps b { color: var(--sf-cyan); margin-right: 5px; }
+.master-output-control {
+  flex: 1; min-height: 78px; display: flex; align-items: flex-end; justify-content: center;
+}
+.master-meter-stage {
+  min-width: 0; min-height: 0; display: grid;
+  grid-template-columns: 52px minmax(0, 1fr); gap: 10px;
+}
+#card-master .master-led-cluster {
+  width: 52px; height: 100%; padding: 7px 5px; gap: 4px; align-items: stretch;
+}
+#card-master .master-led-cluster .limiter-led-col { flex: 1; min-width: 0; }
+#card-master .master-led-cluster .lim-led-vert-bar {
+  flex: 1; width: 100%; height: auto; gap: 3px;
+}
+#card-master .master-led-cluster .lim-seg {
+  flex: 1; width: 100%; min-height: 7px;
+  opacity: 0.5; background: rgba(255, 255, 255, 0.09);
+  border: 1px solid rgba(255, 255, 255, 0.035);
+}
+#card-master .master-led-cluster .lim-seg.active { opacity: 1; border-color: transparent; }
+#card-master .master-led-cluster .seg-cyan.active {
+  background: var(--sf-cyan); box-shadow: 0 0 5px var(--sf-cyan);
+}
+#card-master .master-led-cluster .seg-amber.active {
+  background: var(--sf-amber); box-shadow: 0 0 5px var(--sf-amber);
+}
+#card-master .master-led-cluster .seg-red.active {
+  background: var(--sf-magenta); box-shadow: 0 0 5px var(--sf-magenta);
+}
+#card-master .master-oled-screen {
+  width: 100%; height: 100%; min-height: 0; margin: 0; padding: 0;
+}
+#card-master .streaming-meter-header { gap: 6px; margin-bottom: 1px; }
+#card-master .streaming-meter-title {
+  font-size: 8px; letter-spacing: 0.65px; line-height: 1.1; white-space: nowrap;
+}
+#card-master .streaming-meter-help { font-size: 6px; letter-spacing: 0.35px; }
+#card-master .lufs-targets-bar { gap: 6px; margin-bottom: 0; }
+#card-master .lufs-badge { padding: 5px 3px; }
+#card-master .lufs-lbl { font-size: 6.5px; letter-spacing: 0.35px; white-space: nowrap; }
+#card-master .lufs-target-val { font-size: 8px; letter-spacing: 0.15px; white-space: nowrap; }
+
+@media (max-width: 1100px) {
+  .locked-master-slot { grid-column: 1 / -1; }
 }
 
 /* Uniform Sci-Fi Control Deck Module Unit */
@@ -370,6 +454,32 @@ body {
 .card-remove-btn:hover { background: var(--sf-magenta); color: #fff; box-shadow: 0 0 10px var(--sf-magenta); }
 
 /* Streaming LUFS Target Badges for Master Monitor */
+.streaming-meter-header {
+  display: flex; align-items: center; justify-content: space-between;
+  width: 100%; margin-bottom: 5px;
+}
+.streaming-meter-header > div { display: flex; flex-direction: column; min-width: 0; }
+.streaming-meter-title {
+  font-family: var(--font-orbitron); font-size: 9px; font-weight: 800;
+  letter-spacing: 1px; color: var(--sf-cyan); text-shadow: 0 0 5px rgba(0, 240, 255, 0.7);
+}
+.streaming-meter-help {
+  margin-top: 1px; font-family: var(--font-mono); font-size: 6.5px; font-weight: 700;
+  letter-spacing: 0.45px; color: var(--sf-text-muted);
+}
+.streaming-reset-btn {
+  min-width: 50px; height: 24px; padding: 0 8px;
+  border: 1px solid rgba(0, 240, 255, 0.65); border-radius: 0;
+  background: rgba(0, 240, 255, 0.08); color: var(--sf-cyan);
+  font-family: var(--font-mono); font-size: 8px; font-weight: 900; letter-spacing: 0.8px;
+  cursor: pointer; touch-action: manipulation;
+}
+.streaming-reset-btn:hover,
+.streaming-reset-btn:focus-visible {
+  outline: none; background: rgba(0, 240, 255, 0.2);
+  box-shadow: 0 0 9px rgba(0, 240, 255, 0.45);
+}
+.streaming-reset-btn:active { transform: translateY(1px); }
 .lufs-targets-bar {
   display: flex; gap: 8px; width: 100%; margin-bottom: 6px;
 }
@@ -636,6 +746,7 @@ body {
   border: 1px solid var(--sf-cyan); box-shadow: 0 0 10px rgba(0, 240, 255, 0.4);
   opacity: 0; transition: opacity 0.15s ease; pointer-events: none; z-index: 100; white-space: nowrap;
 }
+.hw-rotary-knob.master-dial .knob-val-tooltip { top: 61px; }
 .hw-rotary-knob:hover .knob-val-tooltip,
 .hw-rotary-knob.active .knob-val-tooltip { opacity: 1; }
 
@@ -776,3 +887,338 @@ body.cursor-hovering .custom-cursor-ring::after {
   0% { width: 10px; height: 10px; opacity: 1; }
   100% { width: 75px; height: 75px; opacity: 0; }
 }
+
+/* ==========================================================================
+   CUE FLAT STUDIO THEME
+   Visual-only overrides. Layout hooks, controls, meters, and animations keep
+   their existing behavior while the presentation moves away from sci-fi HUD.
+   ========================================================================== */
+:root {
+  --cue-orange: #ff6900;
+  --sf-bg-space: #202328;
+  --sf-bg-panel: #292d32;
+  --sf-bg-well: #191c20;
+  --sf-border-glow: #3b4148;
+  --sf-border-active: #ff6900;
+  --sf-cyan: #ff6900;
+  --sf-amber: #c99362;
+  --sf-magenta: #bf6d70;
+  --sf-green: #789582;
+  --sf-purple: #82798f;
+  --sf-text-main: #e5e7e9;
+  --sf-text-muted: #969da4;
+  --sf-text-dim: #5f666d;
+  --font-orbitron: var(--font-sans);
+}
+
+body {
+  background: var(--sf-bg-space) !important;
+  background-image: none !important;
+  color: var(--sf-text-main);
+}
+
+.app-header {
+  background: #292d32;
+  border: 1px solid #3b4148;
+  border-radius: 8px !important;
+  box-shadow: 0 4px 14px rgba(0, 0, 0, 0.24);
+  clip-path: none;
+  backdrop-filter: none;
+  -webkit-backdrop-filter: none;
+}
+.official-cue-logo { filter: none; }
+.cue-rack-subline { min-height: 9px; }
+.rack-logo-text {
+  color: #d9dcdf; text-shadow: none; font-family: var(--font-sans);
+  font-size: 9px; letter-spacing: 6px;
+}
+.rack-v2-tag { color: var(--cue-orange); text-shadow: none; font-size: 7px; }
+
+.header-vu-container,
+.limiter-led-cluster {
+  background: #1b1e22; border-color: #3a4047; box-shadow: none;
+  border-radius: 5px !important;
+}
+.vu-led-seg,
+.lim-seg { border-radius: 2px !important; box-shadow: none; }
+.vu-led-seg.active,
+.lim-seg.active { box-shadow: none !important; }
+
+.preset-selector { color: #b7bcc1; letter-spacing: 0.2px; }
+.preset-selector select {
+  background: #1f2226; color: #e1e3e5; border-color: #454b52;
+  border-radius: 5px !important; font-family: var(--font-sans); font-weight: 600;
+}
+
+.action-btn,
+.streaming-reset-btn {
+  background: #34393f; color: #e6e7e9; border: 1px solid #4a5057;
+  border-radius: 5px !important; box-shadow: none; font-family: var(--font-sans);
+  letter-spacing: 0.25px;
+}
+.action-btn:hover,
+.streaming-reset-btn:hover,
+.streaming-reset-btn:focus-visible {
+  background: #3d4248; color: #ffffff; border-color: var(--cue-orange);
+  box-shadow: none;
+}
+
+.signal-flow-side-rack {
+  background: #292d32; background-image: none;
+  border-color: #3b4148; border-radius: 8px;
+  box-shadow: 0 3px 12px rgba(0, 0, 0, 0.2);
+}
+.side-rack-header { border-color: #3b4148; }
+.side-rack-model { color: #8f969d; text-shadow: none; letter-spacing: 0.5px; }
+.side-rack-title { color: #e4e6e8; font-family: var(--font-sans); letter-spacing: 0.3px; }
+.side-rack-toggle-btn {
+  background: #34393f; border-color: #4a5057; color: #c8ccd0;
+  border-radius: 4px !important;
+}
+.side-rack-toggle-btn:hover { background: var(--cue-orange); color: #17191c; box-shadow: none; }
+.flow-node-item {
+  background: #23272b; border-color: #3b4148; border-radius: 5px !important;
+}
+.flow-node-item:hover:not(.static-node) { background: #30353a; box-shadow: none; }
+.flow-arrow-connector { color: #7f878f; text-shadow: none; }
+.flow-drag-grip { color: #aeb3b8; }
+
+.board-container { gap: 18px; }
+.hw-unit-card {
+  background: #292d32; background-image: none;
+  border: 1px solid #3b4148; border-radius: 8px;
+  box-shadow: 0 4px 12px rgba(0, 0, 0, 0.22) !important;
+}
+.hw-unit-card.cream-finish { border-color: #3b4148; }
+.hw-unit-card:hover { transform: translateY(-1px); }
+.hw-unit-card.bypassed {
+  opacity: 0.56; filter: none; border-color: #4b4f54 !important;
+  box-shadow: 0 2px 8px rgba(0, 0, 0, 0.18) !important;
+}
+.locked-master-card {
+  border-color: #4b5158 !important;
+  box-shadow: 0 4px 12px rgba(0, 0, 0, 0.22) !important;
+}
+.hw-card-header {
+  border-color: #3c4248; padding-left: 2px; padding-right: 2px;
+}
+.hw-model-no { display: none; }
+.hw-module-title {
+  color: #e8eaec; font-family: var(--font-sans); font-size: 11px;
+  font-weight: 700; letter-spacing: 0.35px;
+}
+.hw-jack-socket { display: none; }
+
+.scifi-power-btn {
+  background: #34393f; border-color: #4b5158; color: #d6d9dc;
+  border-radius: 4px !important; box-shadow: none; font-family: var(--font-sans);
+  letter-spacing: 0.2px;
+}
+.scifi-power-btn:not(.off) { border-color: var(--cue-orange); color: var(--cue-orange); }
+.scifi-power-btn.off {
+  background: #303338; border-color: #4a4e53; color: #858b91; box-shadow: none;
+}
+.scifi-led { box-shadow: none !important; }
+
+.card-remove-btn {
+  background: transparent; border-color: #4a5057; color: #9ba1a7;
+  border-radius: 4px !important;
+}
+.card-remove-btn:hover { background: #3b3335; color: #d78686; box-shadow: none; }
+
+.hw-oled-screen,
+.comp-meter-screen {
+  background: #181b1f; border-color: #353b42; border-radius: 5px !important;
+  box-shadow: none; clip-path: none;
+}
+.screen-scanlines,
+.screen-glare { opacity: 0 !important; }
+.offline-banner {
+  background: rgba(28, 31, 35, 0.94); color: #aeb3b8;
+  text-shadow: none; letter-spacing: 0.6px;
+}
+
+.scifi-toggle-btn {
+  background: #22262a; border-color: #41474e; color: #9ca2a8;
+  border-radius: 4px !important; box-shadow: none; font-family: var(--font-sans);
+  letter-spacing: 0.2px;
+}
+.scifi-toggle-btn.active,
+.cream-finish .scifi-toggle-btn.active {
+  background: #3a332e; border-color: var(--cue-orange); color: #f0a16c;
+  box-shadow: none;
+}
+
+.eq-fader-deck {
+  background: #202328; border-color: #383e45; border-radius: 5px !important;
+  box-shadow: none;
+}
+.fader-val-badge {
+  background: transparent; border: 0; color: #d9a079; text-shadow: none;
+}
+.fader-groove-panel {
+  background: #24282c; border-color: #3a4046; box-shadow: none;
+}
+.fader-track-slot { background: #15181b; box-shadow: none; }
+.fader-zero-line { background: rgba(255, 105, 0, 0.42); }
+.fader-cap {
+  background: #4a5056; border-color: #626970; box-shadow: 0 2px 4px rgba(0,0,0,0.35);
+}
+.fader-cap:active, .fader-cap.active {
+  border-color: var(--cue-orange); box-shadow: 0 0 0 2px rgba(255, 105, 0, 0.16);
+}
+.fader-cap-line { background: var(--cue-orange); box-shadow: none; }
+
+.hw-rotary-knob::before {
+  background: #1b1e22; box-shadow: none; border: 1px solid #33383e;
+}
+.knob-cap,
+.hw-rotary-knob.master-dial .knob-cap {
+  background: #3a3f45; border-color: #555c63;
+  box-shadow: 0 2px 5px rgba(0, 0, 0, 0.32);
+}
+.knob-cap::after,
+.hw-rotary-knob.master-dial .knob-cap::after {
+  background: #30353a; border-color: #464c52; box-shadow: none;
+}
+.knob-pointer { box-shadow: none !important; }
+.knob-val-tooltip {
+  top: 62px; padding: 0; opacity: 1;
+  background: transparent !important; border: 0 !important; box-shadow: none !important;
+  font-size: 8.5px; font-weight: 700; line-height: 1;
+}
+.hw-rotary-knob:hover .knob-val-tooltip,
+.hw-rotary-knob.active .knob-val-tooltip { opacity: 1; }
+.hw-rotary-knob.master-dial .knob-val-tooltip { top: 74px; }
+.hw-knob-container label {
+  color: #9ca2a8; font-family: var(--font-sans); font-size: 7px;
+  font-weight: 650; letter-spacing: 0.3px; margin-top: 13px;
+}
+.comp-knob-row .hw-knob-container label { margin-top: 13px; }
+
+.master-guide-panel {
+  background: #24282c; border-color: #3b4148; border-radius: 5px;
+}
+.streaming-meter-title { color: var(--cue-orange); text-shadow: none; }
+.master-guide-steps {
+  background: #202428; border-color: #8a5b3b; color: #abb0b5;
+}
+.master-guide-steps b { color: #df8c54; }
+.lufs-badge {
+  background: #1f2327; border-color: #3c4248; border-radius: 4px !important;
+}
+.lufs-badge.apple { border-color: #4c5962; }
+.lufs-badge.spotify { border-color: #4d5e53; }
+.lufs-target-val { text-shadow: none; color: #b8c0c6; }
+.lufs-badge.spotify .lufs-target-val { color: #8fa895; text-shadow: none; }
+
+.empty-helper-card {
+  background: #292d32; border-color: #4a5057; box-shadow: none;
+  backdrop-filter: none; -webkit-backdrop-filter: none;
+}
+.empty-helper-pulse { color: var(--cue-orange); text-shadow: none; }
+.empty-helper-title { font-family: var(--font-sans); color: #dfe2e4; text-shadow: none; }
+.empty-helper-desc { color: #9da3a9; }
+
+.bottom-dock {
+  background: #292d32; border-color: #41474e; border-radius: 8px !important;
+  box-shadow: 0 4px 16px rgba(0, 0, 0, 0.3); clip-path: none;
+  backdrop-filter: none; -webkit-backdrop-filter: none;
+}
+.dock-title {
+  color: #dfe2e4; font-family: var(--font-sans); text-shadow: none;
+  letter-spacing: 0.4px;
+}
+.dock-tab {
+  background: #22262a; border-color: #3e444b; border-radius: 5px !important;
+}
+.dock-tab:hover {
+  border-color: var(--cue-orange); transform: translateY(-1px); box-shadow: none;
+}
+.dock-tab-canvas { background: #181b1f; border-radius: 3px !important; }
+.dock-tab-label { font-family: var(--font-sans); color: #b7bcc1; }
+
+.scifi-modal-overlay { background: rgba(18, 20, 23, 0.82); backdrop-filter: blur(8px); }
+.scifi-modal {
+  background: #2a2e33; border-color: #4a5057; border-radius: 8px !important;
+  box-shadow: 0 12px 32px rgba(0,0,0,0.38); clip-path: none;
+}
+.scifi-modal-title { color: #eceeef; font-family: var(--font-sans); text-shadow: none; letter-spacing: 0.3px; }
+.scifi-modal-header { border-color: #41474e; }
+.scifi-input-group input {
+  background: #1f2327; border-color: #454b52; color: #e1e3e5;
+  border-radius: 5px !important;
+}
+.scifi-input-group input:focus { border-color: var(--cue-orange); box-shadow: none; }
+
+.custom-cursor-dot {
+  width: 5px; height: 5px; background: var(--cue-orange); box-shadow: none;
+}
+.custom-cursor-ring {
+  width: 24px; height: 24px; border-color: rgba(255, 105, 0, 0.42); box-shadow: none;
+}
+.custom-cursor-ring::after { border-color: rgba(255, 105, 0, 0.22); }
+body.cursor-hovering .custom-cursor-dot { width: 6px; height: 6px; box-shadow: none; }
+body.cursor-hovering .custom-cursor-ring { width: 34px; height: 34px; box-shadow: none; }
+.cursor-click-pulse { border-color: var(--cue-orange); }
+
+@keyframes emptyHelperGlow {
+  0% { border-color: #454b52; box-shadow: none; }
+  100% { border-color: #76533d; box-shadow: none; }
+}
+
+/* Keep the rack at a minimum of two useful module columns. The 330px track
+   still accommodates every existing control layout at the editor's 800px
+   minimum width, while wider windows remain free to add a third column. */
+.board-container {
+  grid-template-columns: repeat(auto-fill, minmax(330px, 1fr));
+  min-width: 678px; /* two 330px modules plus the 18px studio-theme gap */
+}
+
+/* At the smallest editor sizes, expanding Signal Flow becomes a temporary
+   overlay so it cannot steal a module column from the rack. */
+@media (max-width: 980px) {
+  .signal-flow-side-rack:not(.collapsed) {
+    position: absolute; left: 16px; top: 0; z-index: 50;
+    max-height: calc(100vh - 150px); overflow-y: auto;
+  }
+}
+
+/* Sharp studio geometry. Rotary controls and circular indicators are excluded
+   deliberately; every rectangular surface and interactive edge is square. */
+.app-header,
+.header-vu-container,
+.limiter-led-cluster,
+.preset-selector select,
+.action-btn,
+.streaming-reset-btn,
+.signal-flow-side-rack,
+.side-rack-toggle-btn,
+.flow-node-item,
+.hw-unit-card,
+.scifi-power-btn,
+.card-remove-btn,
+.hw-oled-screen,
+.comp-meter-screen,
+.scifi-toggle-btn,
+.eq-fader-deck,
+.fader-groove-panel,
+.fader-track-slot,
+.fader-cap,
+.master-guide-panel,
+.lufs-badge,
+.bottom-dock,
+.dock-tab,
+.dock-tab-canvas,
+.scifi-modal,
+.scifi-input-group input,
+.offline-banner,
+.fader-val-badge,
+.flow-node-tag,
+.preset-save-status {
+  border-radius: 0 !important;
+}
+
+.vu-led-seg,
+.lim-seg,
+.fader-led-seg { border-radius: 0 !important; }

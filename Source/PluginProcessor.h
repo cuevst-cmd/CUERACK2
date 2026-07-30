@@ -67,7 +67,7 @@ public:
     float getMidLevel() const               { return midLevel.load(); }
     float getSideLevel() const              { return sideLevel.load(); }
     cue::dsp::MasterMeters readMasterMeters()   { return meterProbe.read(); }
-    void resetIntegratedLoudness()              { meterProbe.resetIntegrated(); }
+    void resetLoudnessMeasurement()             { meterProbe.requestMeasurementReset(); }
 
     // UI thread: publish a validated visual rack order to the audio thread.
     // Fixed-size atomics avoid locks, allocation, and ValueTree access in processBlock().

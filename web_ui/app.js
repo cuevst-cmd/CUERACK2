@@ -1,27 +1,26 @@
 import * as Juce from './juce/index.js';
 
 /* ==========================================================================
-   CUE RACK — Sci-Fi Spaceship Control Deck / Command Bridge Engine
-   High-Performance 60fps SVG Gauges + Signal Flow Side Rack Telemetry Engine
-   REALTIME VST AUDIO TELEMETRY ENGINE CONNECTING C++ DSP MESH TO WEB UI
+   CUE RACK — Professional flat audio workspace
+   Realtime animated metering and JUCE/APVTS control bridge
    ========================================================================== */
 
 document.addEventListener('DOMContentLoaded', () => { try {
 
   // ---- 1. COLOR-CODING MATRIX FOR ALL MODULES -----------------------------
   const moduleColorMap = {
-    'eq': { name: 'FADER EQ', color: '#00f0ff', category: 'FREQ' },
-    'comp': { name: 'BUS COMP', color: '#ff9e00', category: 'DYN' },
-    'limiter': { name: 'LIMITER', color: '#ff0055', category: 'PEAK' },
-    'delay': { name: 'TAPE DELAY', color: '#ffb703', category: 'TIME' },
-    'amp': { name: 'GUITAR AMP', color: '#00ffaa', category: 'TUBE' },
-    'drive': { name: 'SATURATION', color: '#ff7b00', category: 'DRIVE' },
-    'reverb': { name: 'PLATE REVERB', color: '#00e5ff', category: 'SPACE' },
-    'imager': { name: 'STEREO IMAGER', color: '#9d4edd', category: 'WIDTH' },
-    'crusher': { name: 'BITCRUSHER', color: '#f72585', category: 'LO-FI' },
-    'halftime': { name: 'HALFTIME', color: '#3a86ef', category: 'SLOW' },
-    'modulation': { name: 'MODULATION', color: '#7209b7', category: 'MOD' },
-    'master': { name: 'MASTER TELEMETRY', color: '#00f0ff', category: 'MAIN' }
+    'eq': { name: 'FADER EQ', color: '#c9824f', category: 'FREQ' },
+    'comp': { name: 'BUS COMP', color: '#c69a68', category: 'DYN' },
+    'limiter': { name: 'LIMITER', color: '#bf6d70', category: 'PEAK' },
+    'delay': { name: 'TAPE DELAY', color: '#b29b69', category: 'TIME' },
+    'amp': { name: 'GUITAR AMP', color: '#789582', category: 'TUBE' },
+    'drive': { name: 'SATURATION', color: '#bd754f', category: 'DRIVE' },
+    'reverb': { name: 'PLATE REVERB', color: '#718b9b', category: 'SPACE' },
+    'imager': { name: 'STEREO IMAGER', color: '#82798f', category: 'WIDTH' },
+    'crusher': { name: 'BITCRUSHER', color: '#9c737c', category: 'LO-FI' },
+    'halftime': { name: 'HALFTIME', color: '#718197', category: 'SLOW' },
+    'modulation': { name: 'MODULATION', color: '#817486', category: 'MOD' },
+    'master': { name: 'MASTER', color: '#ff6900', category: 'MAIN' }
   };
 
   const gridContainer = document.getElementById('boardGrid');
@@ -51,6 +50,7 @@ document.addEventListener('DOMContentLoaded', () => { try {
     peakR: 0,
     lufsI: -100,
     lufsM: -100,
+    truePeakMax: -100,
     compGr: 0,
     limGr: 0,
     active: false
@@ -73,9 +73,19 @@ document.addEventListener('DOMContentLoaded', () => { try {
     window.realtimeAudioMeters.peakR = data.peakR || 0;
     window.realtimeAudioMeters.lufsI = Number.isFinite(Number(data.lufsI)) ? Number(data.lufsI) : -100;
     window.realtimeAudioMeters.lufsM = Number.isFinite(Number(data.lufsM)) ? Number(data.lufsM) : -100;
+    window.realtimeAudioMeters.truePeakMax = Number.isFinite(Number(data.truePeakMax)) ? Number(data.truePeakMax) : -100;
     window.realtimeAudioMeters.limGr = data.limGr || 0;
     window.realtimeAudioMeters.active = true;
   };
+
+  const resetLoudnessMeter = document.getElementById('resetLoudnessMeter');
+  resetLoudnessMeter?.addEventListener('click', () => {
+    window.realtimeAudioMeters.lufsI = -100;
+    window.realtimeAudioMeters.lufsM = -100;
+    window.realtimeAudioMeters.truePeakMax = -100;
+    if (juceBackend?.emitEvent)
+      juceBackend.emitEvent('resetLoudnessMeasurement', {});
+  });
 
   function getIsLiveAudioActive() {
     return (Date.now() - window.lastAudioTelemetryTime) < 500 && window.realtimeAudioMeters.active;
@@ -289,17 +299,17 @@ document.addEventListener('DOMContentLoaded', () => { try {
 
   // DOCK MODULE DEFINITIONS & TAB VISIBILITY CONTROLLER
   const dockModuleList = [
-    { id: 'eq', name: 'STUDIO GRAPHIC EQ', color: '#00f0ff' },
-    { id: 'comp', name: 'COMPRESSOR', color: '#ff9e00' },
-    { id: 'limiter', name: 'LIMITER', color: '#ff0055' },
-    { id: 'delay', name: 'TAPE DELAY', color: '#ffb703' },
-    { id: 'amp', name: 'GUITAR AMP', color: '#00ffaa' },
-    { id: 'drive', name: 'SATURATION', color: '#ff7b00' },
-    { id: 'reverb', name: 'PLATE REVERB', color: '#00e5ff' },
-    { id: 'imager', name: 'STEREO IMAGER', color: '#9d4edd' },
-    { id: 'crusher', name: 'BITCRUSHER', color: '#f72585' },
-    { id: 'halftime', name: 'HALFTIME', color: '#3a86ef' },
-    { id: 'modulation', name: 'MODULATION', color: '#7209b7' }
+    { id: 'eq', name: 'STUDIO GRAPHIC EQ', color: '#c9824f' },
+    { id: 'comp', name: 'COMPRESSOR', color: '#c99362' },
+    { id: 'limiter', name: 'LIMITER', color: '#bf6d70' },
+    { id: 'delay', name: 'TAPE DELAY', color: '#b29b69' },
+    { id: 'amp', name: 'GUITAR AMP', color: '#789582' },
+    { id: 'drive', name: 'SATURATION', color: '#bd754f' },
+    { id: 'reverb', name: 'PLATE REVERB', color: '#718b9b' },
+    { id: 'imager', name: 'STEREO IMAGER', color: '#82798f' },
+    { id: 'crusher', name: 'BITCRUSHER', color: '#9c737c' },
+    { id: 'halftime', name: 'HALFTIME', color: '#718197' },
+    { id: 'modulation', name: 'MODULATION', color: '#817486' }
   ];
 
   const dockContainer = document.getElementById('dockTabsContainer');
@@ -636,6 +646,15 @@ document.addEventListener('DOMContentLoaded', () => { try {
     slot.addEventListener('mousedown', (e) => {
       e.stopPropagation();
       e.preventDefault();
+      // Option-click on macOS and Alt-click on Windows both set altKey.
+      // Route the reset through the normal gesture/APVTS path so hosts see it.
+      if (e.button === 0 && e.altKey) {
+        if (param) beginDspParameterGesture(param);
+        val = Math.min(absoluteMax, Math.max(absoluteMin, 0));
+        updateFaderUI(true);
+        if (param) endDspParameterGesture(param);
+        return;
+      }
       startFaderDrag(e.clientY);
     });
 
@@ -715,7 +734,7 @@ document.addEventListener('DOMContentLoaded', () => { try {
     const cardSlot = knob.closest('.sortable-slot');
     const cardId = cardSlot ? cardSlot.dataset.cardId : null;
     const modConfig = cardId ? moduleColorMap[cardId] : null;
-    const accentColor = modConfig ? modConfig.color : '#00f0ff';
+    const accentColor = modConfig ? modConfig.color : '#c9824f';
 
     const isMaster = knob.classList.contains('master-dial');
 
@@ -920,6 +939,13 @@ document.addEventListener('DOMContentLoaded', () => { try {
     knob.addEventListener('mousedown', e => {
       if (e.button !== 0 || isMouseDragging || activeTouchId !== null) return;
       e.stopPropagation();
+      if (e.altKey) {
+        e.preventDefault();
+        // Option on macOS and Alt on Windows share MouseEvent.altKey. Values
+        // whose legal range excludes zero are clamped/snapped by updateKnobUI.
+        setKnobValue(0, true);
+        return;
+      }
       isMouseDragging = true;
       startDrag(e.clientX, e.clientY, e.shiftKey);
     });
@@ -1374,11 +1400,13 @@ document.addEventListener('DOMContentLoaded', () => { try {
     });
   }
 
-  // ---- 8. SIGNAL FLOW SIDE RACK TELEMETRY & 1-CLICK REORDERING ENGINE -------
+  // ---- 8. SIGNAL FLOW SIDE RACK TELEMETRY & DRAG REORDERING ENGINE ----------
   const sideRack = document.getElementById('signalFlowSideRack');
   const toggleSideRackBtn = document.getElementById('toggleSideRackBtn');
   const toggleSideRackHeaderBtn = document.getElementById('toggleSideRackHeaderBtn');
   const flowChainList = document.getElementById('flowChainList');
+  let flowChainSortable = null;
+  let flowDragActive = false;
 
   function toggleSideRack() {
     if (!sideRack) return;
@@ -1398,30 +1426,53 @@ document.addEventListener('DOMContentLoaded', () => { try {
     syncRackOrderToDSP();
   }
 
-  function moveModuleUp(cardId) {
-    const visibleSlots = Array.from(gridContainer.querySelectorAll('.sortable-slot[data-card-id]'))
-      .filter(slot => slot.style.display !== 'none' && slot.dataset.cardId !== 'master');
-    const index = visibleSlots.findIndex(slot => slot.dataset.cardId === cardId);
-    if (index <= 0) return;
-    const slot = visibleSlots[index];
-    const prev = visibleSlots[index - 1];
-    gridContainer.insertBefore(slot, prev);
-    saveAndSyncOrder();
-  }
+  function enableFlowChainDragging(effectsList) {
+    if (!effectsList || !window.Sortable) return;
 
-  function moveModuleDown(cardId) {
-    const visibleSlots = Array.from(gridContainer.querySelectorAll('.sortable-slot[data-card-id]'))
-      .filter(slot => slot.style.display !== 'none' && slot.dataset.cardId !== 'master');
-    const index = visibleSlots.findIndex(slot => slot.dataset.cardId === cardId);
-    if (index < 0 || index >= visibleSlots.length - 1) return;
-    const slot = visibleSlots[index];
-    const next = visibleSlots[index + 1];
-    gridContainer.insertBefore(next, slot);
-    saveAndSyncOrder();
+    flowChainSortable = Sortable.create(effectsList, {
+      animation: 150,
+      handle: '.flow-drag-grip',
+      draggable: '.flow-node-item[data-flow-node-id]',
+      ghostClass: 'flow-sortable-ghost',
+      chosenClass: 'flow-sortable-chosen',
+      dragClass: 'flow-sortable-drag',
+      touchStartThreshold: 3,
+      onStart: function () {
+        flowDragActive = true;
+        effectsList.classList.add('is-reordering');
+      },
+      onEnd: function (event) {
+        effectsList.classList.remove('is-reordering');
+
+        // Keep the following click from opening the module after a drag.
+        window.setTimeout(() => { flowDragActive = false; }, 0);
+        if (event.oldIndex === event.newIndex) return;
+
+        const orderedCardIds = Array.from(effectsList.querySelectorAll('.flow-node-item[data-flow-node-id]'))
+          .map(node => node.dataset.flowNodeId);
+        const masterSlot = gridContainer.querySelector('.sortable-slot[data-card-id="master"]');
+
+        orderedCardIds.forEach(cardId => {
+          const slot = gridContainer.querySelector(`.sortable-slot[data-card-id="${cardId}"]`);
+          if (slot) gridContainer.insertBefore(slot, masterSlot || null);
+        });
+
+        ensureMasterAtEnd();
+        saveCurrentSessionState();
+        syncRackOrderToDSP();
+
+        // Rebuild on the next frame so Sortable can finish its drop cleanup.
+        window.requestAnimationFrame(updateSignalFlowSideRack);
+      }
+    });
   }
 
   function updateSignalFlowSideRack() {
     if (!flowChainList || !gridContainer) return;
+    if (flowChainSortable) {
+      flowChainSortable.destroy();
+      flowChainSortable = null;
+    }
     flowChainList.innerHTML = '';
     ensureMasterAtEnd();
 
@@ -1443,7 +1494,7 @@ document.addEventListener('DOMContentLoaded', () => { try {
         <span class="flow-node-idx">IN</span>
         <span class="flow-node-name" style="color: var(--sf-cyan);">AUDIO INPUT</span>
       </div>
-      <span class="flow-node-tag" style="background: rgba(0,240,255,0.15); color: var(--sf-cyan); border: 1px solid rgba(0,240,255,0.3);">RAW</span>
+      <span class="flow-node-tag" style="background: rgba(201,130,79,0.15); color: var(--sf-cyan); border: 1px solid rgba(201,130,79,0.3);">RAW</span>
     `;
     flowChainList.appendChild(inNode);
 
@@ -1453,44 +1504,34 @@ document.addEventListener('DOMContentLoaded', () => { try {
     flowChainList.appendChild(inConn);
 
     // 2. REORDERABLE FX MODULE NODES
+    const effectsList = document.createElement('div');
+    effectsList.className = 'flow-effects-list';
+    flowChainList.appendChild(effectsList);
+
     fxSlots.forEach((slot, idx) => {
       const cardId = slot.dataset.cardId;
-      const modInfo = moduleColorMap[cardId] || { name: cardId.toUpperCase(), color: '#00f0ff', category: 'DSP' };
+      const modInfo = moduleColorMap[cardId] || { name: cardId.toUpperCase(), color: '#c9824f', category: 'DSP' };
       const isBypassed = cardBypassState[cardId];
-
-      if (idx > 0) {
-        const connector = document.createElement('div');
-        connector.className = 'flow-arrow-connector static-node';
-        connector.textContent = '▼ ▼ ▼';
-        flowChainList.appendChild(connector);
-      }
 
       const node = document.createElement('div');
       node.className = `flow-node-item ${isBypassed ? 'bypassed' : ''}`;
       node.dataset.flowNodeId = cardId;
+      node.title = 'Drag the grip to reorder this module';
       node.style.borderLeft = `3px solid ${isBypassed ? 'var(--sf-magenta)' : modInfo.color}`;
 
       node.innerHTML = `
         <div class="flow-node-left">
+          <span class="flow-drag-grip" aria-hidden="true">
+            <i></i><i></i><i></i><i></i><i></i><i></i>
+          </span>
           <span class="flow-node-idx">${String(idx + 1).padStart(2, '0')}</span>
           <span class="flow-node-name" style="color: ${isBypassed ? 'var(--sf-text-muted)' : '#ffffff'}">${modInfo.name}</span>
         </div>
-        <div style="display: flex; align-items: center; gap: 4px;">
-          <div class="flow-reorder-btns">
-            <button class="flow-btn-up" title="Move Up in Chain">▲</button>
-            <button class="flow-btn-down" title="Move Down in Chain">▼</button>
-          </div>
-          <span class="flow-node-tag" style="background: ${modInfo.color}22; color: ${modInfo.color}; border: 1px solid ${modInfo.color}55;">${modInfo.category}</span>
-        </div>
+        <span class="flow-node-tag" style="background: ${modInfo.color}22; color: ${modInfo.color}; border: 1px solid ${modInfo.color}55;">${modInfo.category}</span>
       `;
 
-      const btnUp = node.querySelector('.flow-btn-up');
-      const btnDown = node.querySelector('.flow-btn-down');
-      
-      if (btnUp) btnUp.addEventListener('click', (e) => { e.stopPropagation(); moveModuleUp(cardId); });
-      if (btnDown) btnDown.addEventListener('click', (e) => { e.stopPropagation(); moveModuleDown(cardId); });
-
-      node.addEventListener('click', () => {
+      node.addEventListener('click', event => {
+        if (flowDragActive || event.target.closest('.flow-drag-grip')) return;
         const card = document.getElementById(`card-${cardId}`);
         if (card) {
           card.scrollIntoView({ behavior: 'smooth', block: 'center' });
@@ -1518,8 +1559,10 @@ document.addEventListener('DOMContentLoaded', () => { try {
         }
       });
 
-      flowChainList.appendChild(node);
+      effectsList.appendChild(node);
     });
+
+    enableFlowChainDragging(effectsList);
 
     // 3. PERMANENT SINGLE MASTER TELEMETRY NODE AT END
     if (masterSlot) {
@@ -1591,7 +1634,7 @@ document.addEventListener('DOMContentLoaded', () => { try {
         <span class="flow-node-idx">OUT</span>
         <span class="flow-node-name" style="color: var(--sf-green);">DAC OUTPUT</span>
       </div>
-      <span class="flow-node-tag" style="background: rgba(0,255,170,0.15); color: var(--sf-green); border: 1px solid rgba(0,255,170,0.3);">MAIN</span>
+      <span class="flow-node-tag" style="background: rgba(120,149,130,0.15); color: var(--sf-green); border: 1px solid rgba(120,149,130,0.3);">MAIN</span>
     `;
     flowChainList.appendChild(outNode);
     saveCurrentSessionState();
@@ -1623,7 +1666,7 @@ document.addEventListener('DOMContentLoaded', () => { try {
   // ---- 10. REALTIME VST AUDIO TELEMETRY & PHYSICS RENDERERS ----------------
   let frameCount = 0;
 
-  function drawHudGrid(ctx, w, h, strokeStyle = 'rgba(0, 240, 255, 0.08)') {
+  function drawHudGrid(ctx, w, h, strokeStyle = 'rgba(201, 130, 79, 0.08)') {
     ctx.strokeStyle = strokeStyle;
     ctx.lineWidth = 1;
     for (let x = 0; x < w; x += 30) { ctx.beginPath(); ctx.moveTo(x, 0); ctx.lineTo(x, h); ctx.stroke(); }
@@ -1677,7 +1720,7 @@ document.addEventListener('DOMContentLoaded', () => { try {
     const compAttackMs = attackBtn ? attackBtn.textContent.trim() : '1';
 
     // 2. LOGO & BRANDING — PLACED CLEANLY AT TOP LEFT (ZERO OVERLAP WITH ARC)
-    compVuCtx.font = '900 12px "Orbitron", sans-serif';
+    compVuCtx.font = '900 12px "Archivo", sans-serif';
     compVuCtx.fillStyle = '#ffbe3b';
     compVuCtx.textAlign = 'left';
     compVuCtx.shadowColor = 'rgba(255, 190, 59, 0.5)';
@@ -1685,13 +1728,13 @@ document.addEventListener('DOMContentLoaded', () => { try {
     compVuCtx.fillText('VU', 16, 20);
     compVuCtx.shadowBlur = 0;
 
-    compVuCtx.font = '700 7.5px "JetBrains Mono", monospace';
+    compVuCtx.font = '700 7.5px "Archivo", sans-serif';
     compVuCtx.fillStyle = 'rgba(255, 190, 59, 0.75)';
     compVuCtx.fillText('GAIN REDUCTION dB', 16, 31);
 
     // Top Right Status Telemetry Badge
-    compVuCtx.font = '700 8.5px "JetBrains Mono", monospace';
-    compVuCtx.fillStyle = '#ffc300';
+    compVuCtx.font = '700 8.5px "Archivo", sans-serif';
+    compVuCtx.fillStyle = '#b29b69';
     compVuCtx.textAlign = 'right';
     const ratioLabel = compRatio >= 20 ? 'LIM' : `${compRatio.toFixed(compRatio % 1 ? 1 : 0)}:1`;
     compVuCtx.fillText(`${compType} • ${compAttackMs}ms • ${ratioLabel}`, w - 16, 20);
@@ -1699,7 +1742,7 @@ document.addEventListener('DOMContentLoaded', () => { try {
     // 3. MAIN GAIN-REDUCTION SCALE ARC
     compVuCtx.beginPath();
     compVuCtx.arc(cx, cy, rOuter, startAngle, endAngle);
-    compVuCtx.strokeStyle = '#ffc300';
+    compVuCtx.strokeStyle = '#b29b69';
     compVuCtx.lineWidth = 2.2;
     compVuCtx.stroke();
 
@@ -1716,7 +1759,7 @@ document.addEventListener('DOMContentLoaded', () => { try {
       { db: 0,   val: '0',  pct: 0.95 }
     ];
 
-    compVuCtx.font = '700 8.5px "Inter", sans-serif';
+    compVuCtx.font = '700 8.5px "Archivo", sans-serif';
     compVuCtx.textAlign = 'center';
 
     grScalePoints.forEach(t => {
@@ -1727,7 +1770,7 @@ document.addEventListener('DOMContentLoaded', () => { try {
       compVuCtx.beginPath();
       compVuCtx.moveTo(cx + cosA * (rOuter - 1), cy + sinA * (rOuter - 1));
       compVuCtx.lineTo(cx + cosA * (rOuter + tickLen), cy + sinA * (rOuter + tickLen));
-      compVuCtx.strokeStyle = '#ffc300';
+      compVuCtx.strokeStyle = '#b29b69';
       compVuCtx.lineWidth = 2.0;
       compVuCtx.stroke();
 
@@ -1793,11 +1836,11 @@ document.addEventListener('DOMContentLoaded', () => { try {
     compVuCtx.closePath();
 
     const needleGrad = compVuCtx.createLinearGradient(0, 12, 0, -rOuter);
-    needleGrad.addColorStop(0, '#ff9e00');
-    needleGrad.addColorStop(0.7, '#ffc300');
-    needleGrad.addColorStop(1, '#ff0055');
+    needleGrad.addColorStop(0, '#c99362');
+    needleGrad.addColorStop(0.7, '#b29b69');
+    needleGrad.addColorStop(1, '#bf6d70');
     compVuCtx.fillStyle = needleGrad;
-    compVuCtx.shadowColor = '#ffb703';
+    compVuCtx.shadowColor = '#b29b69';
     compVuCtx.shadowBlur = 6;
     compVuCtx.fill();
     compVuCtx.shadowBlur = 0;
@@ -1807,7 +1850,7 @@ document.addEventListener('DOMContentLoaded', () => { try {
     compVuCtx.arc(0, 0, 9, 0, Math.PI * 2);
     compVuCtx.fillStyle = '#0f1218';
     compVuCtx.fill();
-    compVuCtx.strokeStyle = '#ffb703';
+    compVuCtx.strokeStyle = '#b29b69';
     compVuCtx.lineWidth = 1.5;
     compVuCtx.stroke();
 
@@ -1837,7 +1880,7 @@ document.addEventListener('DOMContentLoaded', () => { try {
     if (!limiterCtx || cardBypassState['limiter']) return;
     const w = limiterCanvas.width, h = limiterCanvas.height;
     limiterCtx.clearRect(0, 0, w, h);
-    drawHudGrid(limiterCtx, w, h, 'rgba(255, 0, 85, 0.08)');
+    drawHudGrid(limiterCtx, w, h, 'rgba(191, 109, 112, 0.08)');
 
     const limCeiling = getParamVal('limCeiling', -0.3);
     const limRelease = getParamVal('limRelease', 120);
@@ -1866,8 +1909,8 @@ document.addEventListener('DOMContentLoaded', () => { try {
     if (limiterWaveHistory.length > maxHistoryPoints) limiterWaveHistory.shift();
 
     // Top Telemetry Header Banner
-    limiterCtx.font = '700 8px "JetBrains Mono", monospace';
-    limiterCtx.fillStyle = '#ff0055';
+    limiterCtx.font = '700 8px "Archivo", sans-serif';
+    limiterCtx.fillStyle = '#bf6d70';
     limiterCtx.textAlign = 'left';
     limiterCtx.fillText(`DRIVE +${limGain.toFixed(1)}dB  •  CEIL ${limCeiling.toFixed(1)}dB  •  ${arcMode}`, 10, 14);
 
@@ -1877,7 +1920,7 @@ document.addEventListener('DOMContentLoaded', () => { try {
     limiterCtx.beginPath();
     limiterCtx.moveTo(0, ceilingY);
     limiterCtx.lineTo(w, ceilingY);
-    limiterCtx.strokeStyle = 'rgba(255, 0, 85, 0.85)';
+    limiterCtx.strokeStyle = 'rgba(191, 109, 112, 0.85)';
     limiterCtx.lineWidth = 1.5;
     limiterCtx.stroke();
     limiterCtx.restore();
@@ -1885,7 +1928,7 @@ document.addEventListener('DOMContentLoaded', () => { try {
     // Waveform Trace
     const dx = w / maxHistoryPoints;
     limiterCtx.beginPath();
-    limiterCtx.strokeStyle = '#00f0ff';
+    limiterCtx.strokeStyle = '#c9824f';
     limiterCtx.lineWidth = 2;
 
     limiterWaveHistory.forEach((pt, i) => {
@@ -1898,7 +1941,7 @@ document.addEventListener('DOMContentLoaded', () => { try {
 
     // Gain Reduction Pulses
     limiterCtx.beginPath();
-    limiterCtx.strokeStyle = '#ff0055';
+    limiterCtx.strokeStyle = '#bf6d70';
     limiterCtx.lineWidth = 2.2;
 
     let inClippingZone = false;
@@ -1930,7 +1973,7 @@ document.addEventListener('DOMContentLoaded', () => { try {
     if (!tapeCtx || cardBypassState['delay']) return;
     const w = tapeCanvas.width, h = tapeCanvas.height;
     tapeCtx.clearRect(0, 0, w, h);
-    drawHudGrid(tapeCtx, w, h, 'rgba(255, 158, 0, 0.08)');
+    drawHudGrid(tapeCtx, w, h, 'rgba(201, 147, 98, 0.08)');
 
     const delayTime = getParamVal('delayTime', 375);
     const delayFeedback = getParamVal('delayFeedback', 45);
@@ -1944,13 +1987,13 @@ document.addEventListener('DOMContentLoaded', () => { try {
     tapeAngle += speedFactor;
 
     // Header Status Text
-    tapeCtx.font = '700 7.5px "JetBrains Mono", monospace';
-    tapeCtx.fillStyle = '#ffb703';
+    tapeCtx.font = '700 7.5px "Archivo", sans-serif';
+    tapeCtx.fillStyle = '#b29b69';
     tapeCtx.textAlign = 'left';
     tapeCtx.fillText(`${syncMode} • ${delayTime.toFixed(0)}ms • TONE ${(delayTone/1000).toFixed(1)}kHz`, 10, 14);
 
     if (delayFeedback > 100) {
-      tapeCtx.fillStyle = '#ff0055';
+      tapeCtx.fillStyle = '#bf6d70';
       tapeCtx.textAlign = 'right';
       tapeCtx.fillText('⚠️ SELF-OSCILLATION', w - 10, 14);
     }
@@ -1973,14 +2016,14 @@ document.addEventListener('DOMContentLoaded', () => { try {
     tapeCtx.beginPath();
     tapeCtx.moveTo(pulsePos - trailLen, 90);
     tapeCtx.lineTo(pulsePos, 90);
-    tapeCtx.strokeStyle = `rgba(255, 158, 0, ${(delayMix / 100).toFixed(2)})`;
+    tapeCtx.strokeStyle = `rgba(201, 147, 98, ${(delayMix / 100).toFixed(2)})`;
     tapeCtx.lineWidth = 3;
     tapeCtx.stroke();
 
     tapeCtx.beginPath();
     tapeCtx.arc(pulsePos, 90, 3.5, 0, Math.PI * 2);
-    tapeCtx.fillStyle = '#ff9e00';
-    tapeCtx.shadowColor = '#ff9e00';
+    tapeCtx.fillStyle = '#c99362';
+    tapeCtx.shadowColor = '#c99362';
     tapeCtx.shadowBlur = 8;
     tapeCtx.fill();
     tapeCtx.shadowBlur = 0;
@@ -2030,10 +2073,10 @@ document.addEventListener('DOMContentLoaded', () => { try {
     drawTapeReel(rightCx, reelCy, reelOuterR, -tapeAngle, packRight);
 
     const heads = [
-      { x: 120, label: 'ERASE', color: '#ff0055' },
-      { x: 155, label: 'REC', color: '#ff9e00' },
-      { x: 190, label: 'PLAY 1', color: '#00f0ff' },
-      { x: 220, label: 'PLAY 2', color: '#00f0ff' }
+      { x: 120, label: 'ERASE', color: '#bf6d70' },
+      { x: 155, label: 'REC', color: '#c99362' },
+      { x: 190, label: 'PLAY 1', color: '#c9824f' },
+      { x: 220, label: 'PLAY 2', color: '#c9824f' }
     ];
 
     heads.forEach((hd, idx) => {
@@ -2064,7 +2107,7 @@ document.addEventListener('DOMContentLoaded', () => { try {
     if (!ampCtx || cardBypassState['amp']) return;
     const w = ampCanvas.width, h = ampCanvas.height;
     ampCtx.clearRect(0, 0, w, h);
-    drawHudGrid(ampCtx, w, h, 'rgba(0, 255, 170, 0.08)');
+    drawHudGrid(ampCtx, w, h, 'rgba(120, 149, 130, 0.08)');
 
     const driveGain = getParamVal('ampGainK', 12);
     const bass = getParamVal('ampBass', 1.5);
@@ -2074,12 +2117,12 @@ document.addEventListener('DOMContentLoaded', () => { try {
     const activeChanBtn = document.querySelector('[data-grp="ampChan"].active');
     const chanMode = activeChanBtn ? activeChanBtn.textContent : 'BRIT PLEXI';
 
-    let glowColor = '#ff9e00';
-    let ionColor = 'rgba(138, 43, 226, 0.4)';
+    let glowColor = '#c99362';
+    let ionColor = 'rgba(130, 121, 143, 0.32)';
     if (chanMode.includes('CLEAN')) {
-      glowColor = '#00ffaa'; ionColor = 'rgba(0, 240, 255, 0.2)';
+      glowColor = '#789582'; ionColor = 'rgba(201, 130, 79, 0.2)';
     } else if (chanMode.includes('RECTO')) {
-      glowColor = '#ff0055'; ionColor = 'rgba(255, 0, 85, 0.45)';
+      glowColor = '#bf6d70'; ionColor = 'rgba(191, 109, 112, 0.45)';
     }
 
     const isLive = getIsLiveAudioActive();
@@ -2087,8 +2130,8 @@ document.addEventListener('DOMContentLoaded', () => { try {
     const tubeDrivePulse = (0.25 + (driveGain / 30) * 0.75) * (isLive ? Math.max(0.2, livePeak * 1.4) : 1.0);
 
     // 1. TOP TELEMETRY STATUS BANNER
-    ampCtx.font = '700 8px "JetBrains Mono", monospace';
-    ampCtx.fillStyle = '#00ffaa';
+    ampCtx.font = '700 8px "Archivo", sans-serif';
+    ampCtx.fillStyle = '#789582';
     ampCtx.textAlign = 'left';
     ampCtx.fillText(`${chanMode}  •  12AX7 + EL34 STACK  •  DRIVE +${driveGain.toFixed(1)}dB`, 10, 14);
 
@@ -2160,14 +2203,14 @@ document.addEventListener('DOMContentLoaded', () => { try {
 
     // 3. CENTER INTERACTIVE TUBE CLIPPING OSCILLOSCOPE (x: 155 to 245)
     const scopeX = 155, scopeW = 85, scopeCy = h / 2 + 6;
-    ampCtx.strokeStyle = 'rgba(0, 255, 170, 0.15)';
+    ampCtx.strokeStyle = 'rgba(120, 149, 130, 0.15)';
     ampCtx.lineWidth = 1;
     ampCtx.strokeRect(scopeX, 22, scopeW, h - 28);
 
     ampCtx.beginPath();
-    ampCtx.strokeStyle = '#00ffaa';
+    ampCtx.strokeStyle = '#789582';
     ampCtx.lineWidth = 2;
-    ampCtx.shadowColor = '#00ffaa';
+    ampCtx.shadowColor = '#789582';
     ampCtx.shadowBlur = 6;
 
     const freqFactor = 3 + (treble + 12) * 0.15;
@@ -2199,7 +2242,7 @@ document.addEventListener('DOMContentLoaded', () => { try {
     ampCtx.arc(cabCx, cabCy, dynamicConeR, 0, Math.PI * 2);
     ampCtx.fillStyle = coneGrad;
     ampCtx.fill();
-    ampCtx.strokeStyle = 'rgba(0, 255, 170, 0.4)';
+    ampCtx.strokeStyle = 'rgba(120, 149, 130, 0.4)';
     ampCtx.lineWidth = 1.2;
     ampCtx.stroke();
 
@@ -2231,7 +2274,7 @@ document.addEventListener('DOMContentLoaded', () => { try {
     if (!driveCtx || cardBypassState['drive']) return;
     const w = driveCanvas.width, h = driveCanvas.height;
     driveCtx.clearRect(0, 0, w, h);
-    drawHudGrid(driveCtx, w, h, 'rgba(255, 158, 0, 0.08)');
+    drawHudGrid(driveCtx, w, h, 'rgba(201, 147, 98, 0.08)');
 
     const driveVal = getParamVal('driveGain', 12);
     const toneVal = getParamVal('driveTone', 1.2);
@@ -2243,8 +2286,8 @@ document.addEventListener('DOMContentLoaded', () => { try {
     const livePeak = isLive ? window.realtimeAudioMeters.peakL : 1.0;
 
     // Top Header Status Banner
-    driveCtx.font = '700 8px "JetBrains Mono", monospace';
-    driveCtx.fillStyle = '#ffb703';
+    driveCtx.font = '700 8px "Archivo", sans-serif';
+    driveCtx.fillStyle = '#b29b69';
     driveCtx.textAlign = 'left';
     driveCtx.fillText(`${driveMode}  •  DRIVE +${driveVal.toFixed(1)}dB  •  MIX ${driveMix.toFixed(0)}%`, 10, 14);
 
@@ -2275,14 +2318,14 @@ document.addEventListener('DOMContentLoaded', () => { try {
 
     const tubeGrad = driveCtx.createRadialGradient(tubeCx, tubeCy, 2, tubeCx, tubeCy, Math.max(2, glowR));
     tubeGrad.addColorStop(0, '#ffffff');
-    tubeGrad.addColorStop(0.35, '#ff9e00');
-    tubeGrad.addColorStop(0.75, 'rgba(255, 0, 85, 0.45)');
+    tubeGrad.addColorStop(0.35, '#c99362');
+    tubeGrad.addColorStop(0.75, 'rgba(191, 109, 112, 0.45)');
     tubeGrad.addColorStop(1, 'transparent');
 
     driveCtx.beginPath();
     driveCtx.arc(tubeCx, tubeCy, Math.max(2, glowR), 0, Math.PI * 2);
     driveCtx.fillStyle = tubeGrad;
-    driveCtx.shadowColor = '#ff9e00';
+    driveCtx.shadowColor = '#c99362';
     driveCtx.shadowBlur = 10 * (driveVal / 24);
     driveCtx.fill();
     driveCtx.shadowBlur = 0;
@@ -2298,14 +2341,14 @@ document.addEventListener('DOMContentLoaded', () => { try {
 
     // 2. INTERACTIVE HARMONIC TRANSFER CURVE OSCILLOSCOPE (x: 120 to 330)
     const scopeX = 120, scopeW = 210, scopeCy = h / 2 + 5;
-    driveCtx.strokeStyle = 'rgba(255, 158, 0, 0.15)';
+    driveCtx.strokeStyle = 'rgba(201, 147, 98, 0.15)';
     driveCtx.lineWidth = 1;
     driveCtx.strokeRect(scopeX, 22, scopeW, h - 28);
 
     driveCtx.beginPath();
-    driveCtx.strokeStyle = '#ff9e00';
+    driveCtx.strokeStyle = '#c99362';
     driveCtx.lineWidth = 2.2;
-    driveCtx.shadowColor = '#ff9e00';
+    driveCtx.shadowColor = '#c99362';
     driveCtx.shadowBlur = 6;
 
     for (let x = 0; x < scopeW; x += 2) {
@@ -2345,7 +2388,7 @@ document.addEventListener('DOMContentLoaded', () => { try {
     const w = revCanvas.width, h = revCanvas.height;
     const cx = w / 2, cy = h / 2 + 5;
     revCtx.clearRect(0, 0, w, h);
-    drawHudGrid(revCtx, w, h, 'rgba(0, 255, 170, 0.08)');
+    drawHudGrid(revCtx, w, h, 'rgba(120, 149, 130, 0.08)');
 
     const decayVal = getParamVal('revDecay', 3.5);
     const sizeVal = getParamVal('revSize', 65);
@@ -2357,8 +2400,8 @@ document.addEventListener('DOMContentLoaded', () => { try {
     const revMode = activeModeBtn ? activeModeBtn.textContent : 'EMT 140 BRIGHT';
 
     // Top Header Status Banner
-    revCtx.font = '700 8px "JetBrains Mono", monospace';
-    revCtx.fillStyle = '#00ffaa';
+    revCtx.font = '700 8px "Archivo", sans-serif';
+    revCtx.fillStyle = '#789582';
     revCtx.textAlign = 'left';
     revCtx.fillText(`${revMode}  •  DECAY ${decayVal.toFixed(1)}s  •  SIZE ${sizeVal.toFixed(0)}%  •  PRE ${preDelayVal.toFixed(0)}ms`, 10, 14);
 
@@ -2379,7 +2422,7 @@ document.addEventListener('DOMContentLoaded', () => { try {
     plateGrad.addColorStop(1, '#1e293b');
     revCtx.fillStyle = plateGrad;
     revCtx.fillRect(px, py, plateW, plateH);
-    revCtx.strokeStyle = 'rgba(0, 255, 170, 0.4)';
+    revCtx.strokeStyle = 'rgba(120, 149, 130, 0.4)';
     revCtx.lineWidth = 1.2;
     revCtx.strokeRect(px, py, plateW, plateH);
 
@@ -2399,7 +2442,7 @@ document.addEventListener('DOMContentLoaded', () => { try {
       revCtx.beginPath();
       revCtx.moveTo(s.x1, s.y1);
       revCtx.lineTo(s.x2, s.y2);
-      revCtx.strokeStyle = '#00ffaa';
+      revCtx.strokeStyle = '#789582';
       revCtx.lineWidth = 1.5;
       revCtx.stroke();
     });
@@ -2412,8 +2455,8 @@ document.addEventListener('DOMContentLoaded', () => { try {
       : 5 + Math.sin(frameCount * 0.1) * 2;
     revCtx.beginPath();
     revCtx.arc(driverX, driverY, Math.max(3, driverPulseR), 0, Math.PI * 2);
-    revCtx.fillStyle = '#00ffaa';
-    revCtx.shadowColor = '#00ffaa';
+    revCtx.fillStyle = '#789582';
+    revCtx.shadowColor = '#789582';
     revCtx.shadowBlur = 10 * (isLive ? Math.max(0.5, livePeak * 2) : 1);
     revCtx.fill();
     revCtx.shadowBlur = 0;
@@ -2427,8 +2470,8 @@ document.addEventListener('DOMContentLoaded', () => { try {
       const pkGlow = isLive ? 4 + safeChannelPeak * 5 : 4;
       revCtx.beginPath();
       revCtx.arc(item.x, cy, pkGlow, 0, Math.PI * 2);
-      revCtx.fillStyle = '#ff9e00';
-      revCtx.shadowColor = '#ff9e00';
+      revCtx.fillStyle = '#c99362';
+      revCtx.shadowColor = '#c99362';
       revCtx.shadowBlur = pkGlow * 1.5;
       revCtx.fill();
       revCtx.shadowBlur = 0;
@@ -2445,7 +2488,7 @@ document.addEventListener('DOMContentLoaded', () => { try {
 
       revCtx.beginPath();
       revCtx.ellipse(driverX, driverY, ringRadius, ringRadius * 0.4, 0, 0, Math.PI * 2);
-      revCtx.strokeStyle = `rgba(0, 255, 170, ${(opacity * 0.85).toFixed(2)})`;
+      revCtx.strokeStyle = `rgba(120, 149, 130, ${(opacity * 0.85).toFixed(2)})`;
       revCtx.lineWidth = 1.5;
       revCtx.stroke();
     }
@@ -2460,7 +2503,7 @@ document.addEventListener('DOMContentLoaded', () => { try {
     const w = imgCanvas.width, h = imgCanvas.height;
     const cx = w / 2, cy = h / 2 + 14;
     imgCtx.clearRect(0, 0, w, h);
-    drawHudGrid(imgCtx, w, h, 'rgba(0, 240, 255, 0.08)');
+    drawHudGrid(imgCtx, w, h, 'rgba(201, 130, 79, 0.08)');
 
     const widthVal = getParamVal('imgWidth', 135);
     const panVal = getParamVal('imgPan', 0);
@@ -2470,8 +2513,8 @@ document.addEventListener('DOMContentLoaded', () => { try {
     const isBassMono = activeMonoBtn ? activeMonoBtn.textContent.includes('ON') : true;
 
     // Top Header Status Banner (y = 14)
-    imgCtx.font = '700 8px "JetBrains Mono", monospace';
-    imgCtx.fillStyle = '#00f0ff';
+    imgCtx.font = '700 8px "Archivo", sans-serif';
+    imgCtx.fillStyle = '#c9824f';
     imgCtx.textAlign = 'left';
     imgCtx.fillText(`WIDTH ${widthVal.toFixed(0)}%  •  PAN ${panVal >= 0 ? '+' : ''}${panVal.toFixed(0)}%  •  BASS MONO ${isBassMono ? xoverVal.toFixed(0) + 'Hz' : 'OFF'}`, 10, 14);
 
@@ -2479,19 +2522,19 @@ document.addEventListener('DOMContentLoaded', () => { try {
     const radarR = 40;
     imgCtx.beginPath();
     imgCtx.arc(cx, cy, radarR, Math.PI, Math.PI * 2);
-    imgCtx.strokeStyle = 'rgba(0, 240, 255, 0.25)';
+    imgCtx.strokeStyle = 'rgba(201, 130, 79, 0.25)';
     imgCtx.lineWidth = 1.5;
     imgCtx.stroke();
 
     imgCtx.beginPath();
     imgCtx.arc(cx, cy, radarR * 0.55, Math.PI, Math.PI * 2);
-    imgCtx.strokeStyle = 'rgba(0, 240, 255, 0.12)';
+    imgCtx.strokeStyle = 'rgba(201, 130, 79, 0.12)';
     imgCtx.lineWidth = 1;
     imgCtx.stroke();
 
     // Goniometer Axis Labels (Cleanly separated from header banner)
-    imgCtx.font = '700 7px "JetBrains Mono", monospace';
-    imgCtx.fillStyle = '#00f0ff';
+    imgCtx.font = '700 7px "Archivo", sans-serif';
+    imgCtx.fillStyle = '#c9824f';
     imgCtx.textAlign = 'center';
     imgCtx.fillText('L', cx - radarR - 8, cy + 2);
     imgCtx.fillText('MID [0]', cx, cy - radarR - 4);
@@ -2502,8 +2545,8 @@ document.addEventListener('DOMContentLoaded', () => { try {
     const isLive = getIsLiveAudioActive();
 
     // Real-Time Mid/Side Phase Vector Particles
-    imgCtx.fillStyle = 'rgba(0, 240, 255, 0.85)';
-    imgCtx.shadowColor = '#00f0ff';
+    imgCtx.fillStyle = 'rgba(201, 130, 79, 0.85)';
+    imgCtx.shadowColor = '#c9824f';
     imgCtx.shadowBlur = 4;
 
     const particleCount = 36;
@@ -2530,7 +2573,7 @@ document.addEventListener('DOMContentLoaded', () => { try {
     if (!crushCtx || cardBypassState['crusher']) return;
     const w = crushCanvas.width, h = crushCanvas.height;
     crushCtx.clearRect(0, 0, w, h);
-    drawHudGrid(crushCtx, w, h, 'rgba(255, 158, 0, 0.08)');
+    drawHudGrid(crushCtx, w, h, 'rgba(201, 147, 98, 0.08)');
 
     const bits = getParamVal('crushBits', 12);
     const downsample = getParamVal('crushRate', getParamVal('crushDownsample', 2));
@@ -2544,8 +2587,8 @@ document.addEventListener('DOMContentLoaded', () => { try {
     const livePeak = isLive ? window.realtimeAudioMeters.peakL : 1.0;
 
     // Top Header Status Banner
-    crushCtx.font = '700 8px "JetBrains Mono", monospace';
-    crushCtx.fillStyle = '#ffb703';
+    crushCtx.font = '700 8px "Archivo", sans-serif';
+    crushCtx.fillStyle = '#b29b69';
     crushCtx.textAlign = 'left';
     crushCtx.fillText(`${presetName}  •  BITS ${bits.toFixed(1)}  •  REDUCE ${downsample.toFixed(0)}X  •  DRIVE +${drive.toFixed(1)}dB`, 10, 14);
 
@@ -2556,7 +2599,7 @@ document.addEventListener('DOMContentLoaded', () => { try {
 
     for (let b = 0; b < bitSteps; b++) {
       const stepY = ladderTopY + b * stepH;
-      crushCtx.fillStyle = (b / bitSteps) > (1 - (livePeak * (bits / 16))) ? '#ffb703' : '#1e293b';
+      crushCtx.fillStyle = (b / bitSteps) > (1 - (livePeak * (bits / 16))) ? '#b29b69' : '#1e293b';
       crushCtx.fillRect(ladderX, stepY + 1, ladderW, stepH - 2);
       crushCtx.strokeStyle = '#334155';
       crushCtx.lineWidth = 1;
@@ -2565,14 +2608,14 @@ document.addEventListener('DOMContentLoaded', () => { try {
 
     // 2. STAIRCASE QUANTIZATION WAVEFORM (x: 55 to 330)
     const waveX = 55, waveW = 275, waveCy = h / 2 + 5;
-    crushCtx.strokeStyle = 'rgba(255, 183, 3, 0.12)';
+    crushCtx.strokeStyle = 'rgba(178, 155, 105, 0.12)';
     crushCtx.lineWidth = 1;
     crushCtx.strokeRect(waveX, 24, waveW, h - 30);
 
     crushCtx.beginPath();
-    crushCtx.strokeStyle = '#ffb703';
+    crushCtx.strokeStyle = '#b29b69';
     crushCtx.lineWidth = 2.2;
-    crushCtx.shadowColor = '#ffb703';
+    crushCtx.shadowColor = '#b29b69';
     crushCtx.shadowBlur = 6;
 
     const sampleStep = Math.max(2, Math.round(downsample * 2.2));
@@ -2603,7 +2646,7 @@ document.addEventListener('DOMContentLoaded', () => { try {
     if (!halftimeCtx || cardBypassState['halftime']) return;
     const w = halftimeCanvas.width, h = halftimeCanvas.height;
     halftimeCtx.clearRect(0, 0, w, h);
-    drawHudGrid(halftimeCtx, w, h, 'rgba(0, 240, 255, 0.08)');
+    drawHudGrid(halftimeCtx, w, h, 'rgba(201, 130, 79, 0.08)');
 
     const windowVal = getParamVal('htWindow', 350);
     const smoothVal = getParamVal('htSmooth', 35);
@@ -2619,8 +2662,8 @@ document.addEventListener('DOMContentLoaded', () => { try {
     const livePeak = isLive ? window.realtimeAudioMeters.peakL : 1.0;
 
     // Top Header Status Banner
-    halftimeCtx.font = '700 8px "JetBrains Mono", monospace';
-    halftimeCtx.fillStyle = '#00f0ff';
+    halftimeCtx.font = '700 8px "Archivo", sans-serif';
+    halftimeCtx.fillStyle = '#c9824f';
     halftimeCtx.textAlign = 'left';
     halftimeCtx.fillText(`${speedMode}  •  ${barsMode}  •  SMOOTH ${smoothVal.toFixed(0)}ms  •  MIX ${mixVal.toFixed(0)}%`, 10, 14);
 
@@ -2630,9 +2673,9 @@ document.addEventListener('DOMContentLoaded', () => { try {
 
     // 1. Slow Pitch-Down Waveform Oscilloscope Trace
     halftimeCtx.beginPath();
-    halftimeCtx.strokeStyle = '#00f0ff';
+    halftimeCtx.strokeStyle = '#c9824f';
     halftimeCtx.lineWidth = 2.2;
-    halftimeCtx.shadowColor = '#00f0ff';
+    halftimeCtx.shadowColor = '#c9824f';
     halftimeCtx.shadowBlur = 6;
 
     for (let x = 0; x < w; x += 2) {
@@ -2652,12 +2695,12 @@ document.addEventListener('DOMContentLoaded', () => { try {
       halftimeCtx.beginPath();
       halftimeCtx.moveTo(hx, 22);
       halftimeCtx.lineTo(hx, h);
-      halftimeCtx.strokeStyle = 'rgba(0, 240, 255, 0.85)';
+      halftimeCtx.strokeStyle = 'rgba(201, 130, 79, 0.85)';
       halftimeCtx.lineWidth = glowWidth;
       halftimeCtx.stroke();
 
       // Read Head Indicator Cap
-      halftimeCtx.fillStyle = '#00f0ff';
+      halftimeCtx.fillStyle = '#c9824f';
       halftimeCtx.beginPath();
       halftimeCtx.arc(hx, 22, 3, 0, Math.PI * 2);
       halftimeCtx.fill();
@@ -2672,7 +2715,7 @@ document.addEventListener('DOMContentLoaded', () => { try {
     if (!modCtx || cardBypassState['modulation']) return;
     const w = modCanvas.width, h = modCanvas.height;
     modCtx.clearRect(0, 0, w, h);
-    drawHudGrid(modCtx, w, h, 'rgba(157, 78, 221, 0.08)');
+    drawHudGrid(modCtx, w, h, 'rgba(130, 121, 143, 0.07)');
 
     const chorusEnabled = document.querySelector('[data-grp="modChorusOn"]')?.classList.contains('active') ?? false;
     const flangerEnabled = document.querySelector('[data-grp="modFlangerOn"]')?.classList.contains('active') ?? false;
@@ -2696,17 +2739,17 @@ document.addEventListener('DOMContentLoaded', () => { try {
     const mixAlpha = Math.max(0.2, mixVal / 100);
 
     // Top Header Status Banner
-    modCtx.font = '700 8px "JetBrains Mono", monospace';
-    modCtx.fillStyle = '#9d4edd';
+    modCtx.font = '700 8px "Archivo", sans-serif';
+    modCtx.fillStyle = '#82798f';
     modCtx.textAlign = 'left';
     modCtx.fillText(`${modMode}  •  RATE ${rateVal.toFixed(2)}Hz  •  DEPTH ${depthVal.toFixed(0)}%  •  FBACK ${feedbackVal.toFixed(0)}%`, 10, 14);
 
     if (flangusEnabled) {
       // 3-Voice Ensemble (120-degree phase spread)
       const voices = [
-        { phase: 0, color: '#9d4edd', width: 2.5 },
-        { phase: (Math.PI * 2) / 3, color: '#00f0ff', width: 1.8 },
-        { phase: (Math.PI * 4) / 3, color: '#ffb703', width: 1.5 }
+        { phase: 0, color: '#82798f', width: 2.5 },
+        { phase: (Math.PI * 2) / 3, color: '#c9824f', width: 1.8 },
+        { phase: (Math.PI * 4) / 3, color: '#b29b69', width: 1.5 }
       ];
 
       voices.forEach(v => {
@@ -2729,7 +2772,7 @@ document.addEventListener('DOMContentLoaded', () => { try {
       const feedbackSpikes = Math.floor(4 + (Math.abs(feedbackVal) / 95) * 10);
 
       modCtx.beginPath();
-      modCtx.strokeStyle = '#9d4edd';
+      modCtx.strokeStyle = '#82798f';
       modCtx.lineWidth = 2.2;
 
       for (let x = 0; x < w; x += 3) {
@@ -2746,7 +2789,7 @@ document.addEventListener('DOMContentLoaded', () => { try {
         modCtx.beginPath();
         modCtx.moveTo(sx, h);
         modCtx.lineTo(sx, h - ampHeight * 1.8);
-        modCtx.strokeStyle = `rgba(255, 0, 85, ${(0.3 + (Math.abs(feedbackVal) / 95) * 0.6).toFixed(2)})`;
+        modCtx.strokeStyle = `rgba(191, 109, 112, ${(0.3 + (Math.abs(feedbackVal) / 95) * 0.6).toFixed(2)})`;
         modCtx.lineWidth = 1.5;
         modCtx.stroke();
       }
@@ -2755,8 +2798,8 @@ document.addEventListener('DOMContentLoaded', () => { try {
     if (chorusEnabled) {
       // Boss CE-1 Stereo Analog Chorus
       const voices = [
-        { phase: 0, color: '#9d4edd', width: 2.5 },
-        { phase: Math.PI / 2, color: 'rgba(0, 240, 255, 0.75)', width: 1.8 }
+        { phase: 0, color: '#82798f', width: 2.5 },
+        { phase: Math.PI / 2, color: 'rgba(201, 130, 79, 0.75)', width: 1.8 }
       ];
 
       voices.forEach(v => {
@@ -2774,95 +2817,178 @@ document.addEventListener('DOMContentLoaded', () => { try {
     }
   }
 
-  // 11. MASTER MONITOR (REALTIME AUDIO LUFS & SPECTRUM)
+  // 11. MASTER MONITOR (UNIVERSAL STREAMING LOUDNESS)
   const scopeCanvas = document.getElementById('scopeCanvas');
   const scopeCtx = scopeCanvas ? scopeCanvas.getContext('2d') : null;
 
   function renderScope() {
     if (!scopeCtx || cardBypassState['master']) return;
-    const w = scopeCanvas.width, h = scopeCanvas.height;
+
+    // Match the backing store to the canvas's real CSS size. A fixed 640x225
+    // bitmap stretched into the tall master bay distorted every glyph and arc.
+    const bounds = scopeCanvas.getBoundingClientRect();
+    const w = Math.max(1, Math.round(bounds.width));
+    const h = Math.max(1, Math.round(bounds.height));
+    const pixelRatio = Math.min(2, Math.max(1, window.devicePixelRatio || 1));
+    const backingWidth = Math.round(w * pixelRatio);
+    const backingHeight = Math.round(h * pixelRatio);
+    if (scopeCanvas.width !== backingWidth || scopeCanvas.height !== backingHeight) {
+      scopeCanvas.width = backingWidth;
+      scopeCanvas.height = backingHeight;
+    }
+    scopeCtx.setTransform(pixelRatio, 0, 0, pixelRatio, 0, 0);
     scopeCtx.clearRect(0, 0, w, h);
-    drawHudGrid(scopeCtx, w, h, 'rgba(0, 240, 255, 0.08)');
+    drawHudGrid(scopeCtx, w, h, 'rgba(201, 130, 79, 0.045)');
 
-    const masterDb = getParamVal('masterOut', -0.5);
     const isLive = getIsLiveAudioActive();
-
     const currentLufs = isLive ? window.realtimeAudioMeters.lufsI : -100;
     const currentLufsM = isLive ? window.realtimeAudioMeters.lufsM : -100;
+    const truePeakMax = isLive ? window.realtimeAudioMeters.truePeakMax : -100;
+    const hasMeasurement = currentLufs > -90;
+    const fmt = value => value > -90 ? value.toFixed(1) : '--.-';
 
-    // Top Header Status Banner
-    scopeCtx.font = '700 8px "JetBrains Mono", monospace';
-    scopeCtx.fillStyle = '#00f0ff';
+    // Two clean metric columns keep units attached to their values without
+    // repeating the same measurement elsewhere on the display.
+    const pad = 12;
+    const columnGap = 16;
+    const columnWidth = (w - pad * 2 - columnGap) / 2;
+    const truePeakX = pad + columnWidth + columnGap;
+    const valueFontSize = Math.max(25, Math.min(34, w * 0.078));
     scopeCtx.textAlign = 'left';
-    scopeCtx.fillText(`MASTER ${masterDb >= 0 ? '+' : ''}${masterDb.toFixed(1)}dB  •  INT: ${currentLufs.toFixed(1)} LUFS  •  MOM: ${currentLufsM.toFixed(1)}`, 10, 14);
+    scopeCtx.fillStyle = '#6c7d91';
+    scopeCtx.font = '800 8px "Archivo", sans-serif';
+    scopeCtx.fillText('INTEGRATED LOUDNESS', pad, 16);
+    scopeCtx.fillText('MAX TRUE PEAK', truePeakX, 16);
 
-    // 24-Band FFT Spectrum Analyzer Bars
-    const numBars = 24;
-    const barW = (w / numBars) - 2;
+    const integratedText = fmt(currentLufs);
+    scopeCtx.fillStyle = '#ffffff';
+    scopeCtx.font = `800 ${valueFontSize}px "Archivo", sans-serif`;
+    scopeCtx.fillText(integratedText, pad, 51);
+    const integratedWidth = scopeCtx.measureText(integratedText).width;
+    scopeCtx.fillStyle = '#7f91a6';
+    scopeCtx.font = '800 8px "Archivo", sans-serif';
+    scopeCtx.fillText('LUFS-I', pad + integratedWidth + 7, 49);
 
-    for (let b = 0; b < numBars; b++) {
-      const spectralShape = Math.sin(b * 0.4 + frameCount * 0.08) * 0.4
-                          + Math.cos(b * 0.2 + frameCount * 0.12) * 0.3 + 0.45;
-      const freqEnergy = isLive
-        ? spectralShape * Math.max(0, window.realtimeAudioMeters.peakL * 1.6)
-        : 0;
-      const barH = isLive
-        ? Math.min(48, Math.max(0, (freqEnergy * 34) + (masterDb * 1.5) + 12))
-        : 0;
-      const bx = b * (barW + 2) + 1;
-      const by = 70 - barH;
+    const truePeakText = fmt(truePeakMax);
+    scopeCtx.fillStyle = truePeakMax > -1.0 ? '#bf6d70' : '#c9824f';
+    scopeCtx.font = `800 ${valueFontSize}px "Archivo", sans-serif`;
+    scopeCtx.fillText(truePeakText, truePeakX, 51);
+    const truePeakWidth = scopeCtx.measureText(truePeakText).width;
+    scopeCtx.fillStyle = '#7f91a6';
+    scopeCtx.font = '800 8px "Archivo", sans-serif';
+    scopeCtx.fillText('dBTP', truePeakX + truePeakWidth + 7, 49);
 
-      const barGrad = scopeCtx.createLinearGradient(0, 70, 0, 22);
-      barGrad.addColorStop(0, 'rgba(0, 240, 255, 0.2)');
-      barGrad.addColorStop(0.7, '#00f0ff');
-      barGrad.addColorStop(1, '#ff0055');
+    scopeCtx.fillStyle = '#9eb1c6';
+    scopeCtx.font = '700 8px "Archivo", sans-serif';
+    scopeCtx.fillText(`MOMENTARY  ${fmt(currentLufsM)} LUFS`, pad, 70);
+    scopeCtx.fillStyle = '#526579';
+    scopeCtx.fillText('HELD UNTIL RESET', truePeakX, 70);
 
-      scopeCtx.fillStyle = barGrad;
-      scopeCtx.fillRect(bx, by, barW, barH);
+    scopeCtx.strokeStyle = 'rgba(201, 130, 79, 0.13)';
+    scopeCtx.lineWidth = 1;
+    scopeCtx.beginPath();
+    scopeCtx.moveTo(w / 2, 12);
+    scopeCtx.lineTo(w / 2, 76);
+    scopeCtx.stroke();
+
+    let statusText = 'RESET, THEN PLAY THE FULL SONG';
+    let statusColor = '#6c7d91';
+    if (hasMeasurement) {
+      if (truePeakMax > -1.0) {
+        statusText = 'LOWER OUTPUT • TRUE PEAK TOO HIGH';
+        statusColor = '#bf6d70';
+      } else if (currentLufs > -14.0 && truePeakMax > -2.0) {
+        statusText = 'LOUD MASTER • AIM BELOW -2 dBTP';
+        statusColor = '#c99362';
+      } else if (currentLufs > -12.0) {
+        statusText = 'LOUD • STREAMS WILL TURN IT DOWN';
+        statusColor = '#c99362';
+      } else if (currentLufs < -16.0) {
+        statusText = 'QUIET • STREAMS MAY TURN IT UP';
+        statusColor = '#c9824f';
+      } else {
+        statusText = 'STREAMING READY';
+        statusColor = '#789582';
+      }
     }
 
-    // ITU-R BS.1770 LUFS Loudness Bar & Target Markers
-    const lufsY = 78;
-    const lufsPct = Math.max(0, Math.min(1, (currentLufs - (-24)) / ((-6) - (-24))));
-    const fillWidth = lufsPct * (w - 10);
-
-    scopeCtx.fillStyle = '#050a14';
-    scopeCtx.fillRect(5, lufsY, w - 10, 16);
-    scopeCtx.strokeStyle = 'rgba(0, 240, 255, 0.3)';
+    const statusY = 84;
+    const statusH = 34;
+    scopeCtx.fillStyle = `${statusColor}18`;
+    scopeCtx.fillRect (pad, statusY, w - pad * 2, statusH);
+    scopeCtx.strokeStyle = `${statusColor}88`;
     scopeCtx.lineWidth = 1;
-    scopeCtx.strokeRect(5, lufsY, w - 10, 16);
+    scopeCtx.strokeRect (pad, statusY, w - pad * 2, statusH);
+    scopeCtx.fillStyle = statusColor;
+    scopeCtx.font = '800 9px "Archivo", sans-serif';
+    scopeCtx.fillText(statusText, pad + 9, statusY + 21);
 
-    const lufsGrad = scopeCtx.createLinearGradient(5, 0, w - 5, 0);
-    lufsGrad.addColorStop(0, '#00f0ff');
-    lufsGrad.addColorStop(0.44, '#00ffaa');
-    lufsGrad.addColorStop(0.55, '#ff9e00');
-    lufsGrad.addColorStop(1, '#ff0055');
+    // Wide scale keeps loud modern masters visible. The two service lines are
+    // reference markers only; the underlying measurement remains universal.
+    const scaleMin = -24;
+    const scaleMax = -8;
+    const lufsY = Math.max(statusY + statusH + 24, Math.round(h * 0.59));
+    const lufsH = 22;
+    const lufsPct = Math.max(0, Math.min(1, (currentLufs - scaleMin) / (scaleMax - scaleMin)));
+    const meterWidth = w - pad * 2;
+    const fillWidth = lufsPct * meterWidth;
+
+    scopeCtx.fillStyle = '#04080e';
+    scopeCtx.fillRect(pad, lufsY, meterWidth, lufsH);
+    scopeCtx.strokeStyle = 'rgba(201, 130, 79, 0.3)';
+    scopeCtx.lineWidth = 1;
+    scopeCtx.strokeRect(pad, lufsY, meterWidth, lufsH);
+
+    const appleX = pad + ((-16 - scaleMin) / (scaleMax - scaleMin)) * meterWidth;
+    const spotifyX = pad + ((-14 - scaleMin) / (scaleMax - scaleMin)) * meterWidth;
+    const guideEndX = pad + ((-12 - scaleMin) / (scaleMax - scaleMin)) * meterWidth;
+    scopeCtx.fillStyle = 'rgba(120, 149, 130, 0.07)';
+    scopeCtx.fillRect(appleX, lufsY + 1, guideEndX - appleX, lufsH - 2);
+
+    const lufsGrad = scopeCtx.createLinearGradient(pad, 0, w - pad, 0);
+    lufsGrad.addColorStop(0, '#c9824f');
+    lufsGrad.addColorStop(0.44, '#789582');
+    lufsGrad.addColorStop(0.55, '#c99362');
+    lufsGrad.addColorStop(1, '#bf6d70');
 
     scopeCtx.fillStyle = lufsGrad;
-    scopeCtx.fillRect(5, lufsY + 1, fillWidth, 14);
+    scopeCtx.fillRect(pad + 1, lufsY + 1, Math.max(0, fillWidth - 2), lufsH - 2);
 
-    // Apple Music (-16 LUFS marker)
-    const appleX = 5 + ((-16 - (-24)) / ((-6) - (-24))) * (w - 10);
+    // Approximate Apple Sound Check reference (~-16 LUFS)
     scopeCtx.beginPath();
-    scopeCtx.moveTo(appleX, lufsY - 2); scopeCtx.lineTo(appleX, lufsY + 18);
-    scopeCtx.strokeStyle = '#00f0ff'; scopeCtx.lineWidth = 2; scopeCtx.stroke();
+    scopeCtx.moveTo(appleX, lufsY - 5); scopeCtx.lineTo(appleX, lufsY + lufsH + 5);
+    scopeCtx.strokeStyle = '#c9824f'; scopeCtx.lineWidth = 2; scopeCtx.stroke();
 
-    // Spotify / YouTube (-14 LUFS marker)
-    const spotifyX = 5 + ((-14 - (-24)) / ((-6) - (-24))) * (w - 10);
+    // Spotify Normal reference (-14 LUFS)
     scopeCtx.beginPath();
-    scopeCtx.moveTo(spotifyX, lufsY - 2); scopeCtx.lineTo(spotifyX, lufsY + 18);
-    scopeCtx.strokeStyle = '#00ffaa'; scopeCtx.lineWidth = 2; scopeCtx.stroke();
+    scopeCtx.moveTo(spotifyX, lufsY - 5); scopeCtx.lineTo(spotifyX, lufsY + lufsH + 5);
+    scopeCtx.strokeStyle = '#789582'; scopeCtx.lineWidth = 2; scopeCtx.stroke();
 
-    // CD Master (-9 LUFS marker)
-    const cdX = 5 + ((-9 - (-24)) / ((-6) - (-24))) * (w - 10);
-    scopeCtx.beginPath();
-    scopeCtx.moveTo(cdX, lufsY - 2); scopeCtx.lineTo(cdX, lufsY + 18);
-    scopeCtx.strokeStyle = '#ffb703'; scopeCtx.lineWidth = 2; scopeCtx.stroke();
-
-    scopeCtx.font = '700 8px "JetBrains Mono", monospace';
+    scopeCtx.font = '800 8px "Archivo", sans-serif';
     scopeCtx.fillStyle = '#ffffff';
     scopeCtx.textAlign = 'center';
-    scopeCtx.fillText(`INT ${currentLufs.toFixed(1)} LUFS`, w / 2, lufsY + 11);
+    scopeCtx.fillText(`${fmt(currentLufs)} LUFS`, w / 2, lufsY + 15);
+    scopeCtx.fillStyle = '#c9824f';
+    scopeCtx.font = '800 7px "Archivo", sans-serif';
+    scopeCtx.fillText('APPLE  ~ -16', appleX - 30, lufsY - 8);
+    scopeCtx.fillStyle = '#789582';
+    scopeCtx.fillText('SPOTIFY  -14', spotifyX + 33, lufsY - 8);
+
+    const guideY = lufsY + lufsH + 24;
+    scopeCtx.textAlign = 'left';
+    scopeCtx.fillStyle = '#526579';
+    scopeCtx.font = '800 6.5px "Archivo", sans-serif';
+    scopeCtx.fillText('UNIVERSAL GUIDE RANGE', pad, guideY);
+    scopeCtx.fillText('TRUE PEAK GUIDE', truePeakX, guideY);
+    scopeCtx.fillStyle = '#d7e3ee';
+    scopeCtx.font = '800 9px "Archivo", sans-serif';
+    scopeCtx.fillText('-16 TO -12 LUFS', pad, guideY + 15);
+    scopeCtx.fillText('KEEP BELOW -1 dBTP', truePeakX, guideY + 15);
+
+    scopeCtx.fillStyle = '#526579';
+    scopeCtx.font = '700 6.5px "Archivo", sans-serif';
+    scopeCtx.textAlign = 'center';
+    scopeCtx.fillText('SERVICE PLAYBACK REFERENCES • NOT HARD MASTERING TARGETS', w / 2, h - 9);
   }
 
   // Master Gain Vertical Stereo LED Meters scale with real-time peak audio
@@ -2941,7 +3067,7 @@ document.addEventListener('DOMContentLoaded', () => { try {
           if (x === 0) ctx.moveTo(x, clampedY); else ctx.lineTo(x, clampedY);
         }
         ctx.stroke();
-        ctx.strokeStyle = '#ff0055'; ctx.beginPath(); ctx.moveTo(0, 4); ctx.lineTo(w, 4); ctx.stroke();
+        ctx.strokeStyle = '#bf6d70'; ctx.beginPath(); ctx.moveTo(0, 4); ctx.lineTo(w, 4); ctx.stroke();
       } else if (mod.id === 'delay') {
         const angle = frameCount * 0.08;
         [20, 66].forEach(cx => {
@@ -2952,7 +3078,7 @@ document.addEventListener('DOMContentLoaded', () => { try {
       } else if (mod.id === 'amp') {
         [28, 58].forEach(tx => {
           ctx.beginPath(); ctx.arc(tx, h / 2, 4, 0, Math.PI * 2);
-          ctx.shadowColor = '#ff9e00'; ctx.shadowBlur = 4; ctx.fillStyle = '#ff9e00'; ctx.fill(); ctx.shadowBlur = 0;
+          ctx.shadowColor = '#c99362'; ctx.shadowBlur = 4; ctx.fillStyle = '#c99362'; ctx.fill(); ctx.shadowBlur = 0;
           ctx.strokeStyle = 'rgba(255,255,255,0.4)'; ctx.strokeRect(tx - 5, 2, 10, h - 4);
         });
       } else if (mod.id === 'drive') {
@@ -2968,7 +3094,7 @@ document.addEventListener('DOMContentLoaded', () => { try {
         ctx.beginPath(); ctx.ellipse(cx, cy, r, r * 0.4, 0, 0, Math.PI * 2); ctx.stroke();
       } else if (mod.id === 'imager') {
         const cx = w / 2, cy = h / 2;
-        ctx.beginPath(); ctx.arc(cx, cy, 9, 0, Math.PI * 2); ctx.strokeStyle = 'rgba(0,240,255,0.3)'; ctx.stroke();
+        ctx.beginPath(); ctx.arc(cx, cy, 9, 0, Math.PI * 2); ctx.strokeStyle = 'rgba(201,130,79,0.3)'; ctx.stroke();
         for (let p = 0; p < 8; p++) {
           const px = cx + Math.sin(frameCount * 0.1 + p) * 7;
           const py = cy + Math.cos(2 * (frameCount * 0.1 + p)) * 5;
@@ -2993,7 +3119,7 @@ document.addEventListener('DOMContentLoaded', () => { try {
       } else if (mod.id === 'modulation') {
         for (let v = 0; v < 2; v++) {
           ctx.beginPath();
-          ctx.strokeStyle = v === 0 ? mod.color : 'rgba(255, 158, 0, 0.4)';
+          ctx.strokeStyle = v === 0 ? mod.color : 'rgba(201, 147, 98, 0.4)';
           for (let x = 0; x < w; x += 2) {
             const y = h / 2 + Math.sin(x * 0.08 + frameCount * 0.08 + v * 1.5) * 7;
             if (x === 0) ctx.moveTo(x, y); else ctx.lineTo(x, y);
@@ -3146,7 +3272,7 @@ document.addEventListener('DOMContentLoaded', () => { try {
       const cardSlot = interactiveEl.closest('.sortable-slot, [data-flow-node-id], [data-mod-id]');
       let cardId = cardSlot ? (cardSlot.dataset.cardId || cardSlot.dataset.flowNodeId || cardSlot.dataset.modId) : null;
       
-      let color = '#00f0ff';
+      let color = '#c9824f';
       if (cardId && moduleColorMap[cardId]) {
         color = moduleColorMap[cardId].color;
       }

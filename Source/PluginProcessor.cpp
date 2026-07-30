@@ -245,7 +245,7 @@ void CueRackAudioProcessor::prepareToPlay (double sampleRate, int samplesPerBloc
     reverbFx.prepare  (spec);
     imager.prepare    (sampleRate, numCh);
     limiter.prepare   (spec);
-    meterProbe.prepare (sampleRate);
+    meterProbe.prepare (sampleRate, samplesPerBlock, numCh);
 
     inGain.reset  (sampleRate, 0.05);
     outGain.reset (sampleRate, 0.05);

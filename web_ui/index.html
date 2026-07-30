@@ -6,12 +6,9 @@
   <meta http-equiv="Cache-Control" content="no-cache, no-store, must-revalidate">
   <meta http-equiv="Pragma" content="no-cache">
   <meta http-equiv="Expires" content="0">
-  <title>CUE RACK — Sci-Fi Command Deck Telemetry</title>
-  <!-- Google Fonts: Orbitron, Inter, JetBrains Mono -->
-  <link rel="preconnect" href="https://fonts.googleapis.com">
-  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-  <link href="https://fonts.googleapis.com/css2?family=Orbitron:wght@500;700;800;900&family=Inter:wght@400;600;700;800&family=JetBrains+Mono:wght@500;700" rel="stylesheet">
-  <link rel="stylesheet" href="style.css?v=20260730-suite-controls">
+  <title>CUE RACK — Professional Audio Workspace</title>
+  <!-- Archivo is embedded with the plugin for deterministic offline rendering. -->
+  <link rel="stylesheet" href="style.css?v=20260730-original-logo">
   
   <!-- Local SortableJS for 60fps Grid Reordering -->
   <script src="sortable.min.js?v=20260730-suite-controls"></script>
@@ -40,8 +37,11 @@
   <header class="app-header">
     <div class="brand-lockup">
       <div class="cue-logo">
-        <img src="cue_logo.svg" alt="CUE Logo" class="official-cue-logo">
-        <span class="rack-logo-text">RACK <span class="rack-v2-tag">V2</span></span>
+        <img src="cue_logo.svg?v=20260730-original" alt="CUE" class="official-cue-logo">
+        <div class="cue-rack-subline" aria-label="CUE RACK V2">
+          <span class="rack-logo-text">RACK</span>
+          <span class="rack-v2-tag">V2</span>
+        </div>
       </div>
     </div>
 
@@ -70,7 +70,7 @@
     <!-- Preset Selector Bar -->
     <div class="audio-sim-bar">
       <div class="preset-selector">
-        <label>SYSTEM MATRIX:</label>
+        <label>RACK PRESET</label>
         <select id="presetSelect">
           <option value="empty">EMPTY BOARD (Clean Start)</option>
           <option value="mix_glue">CUE MIX GLUE (Mix Bus Master)</option>
@@ -87,10 +87,10 @@
     <!-- Actions -->
     <div class="header-actions">
       <button id="toggleSideRackHeaderBtn" class="action-btn" title="Toggle Signal Flow Side Rack">
-        ⚡ SIGNAL FLOW
+        SIGNAL FLOW
       </button>
       <button id="saveRackBtn" class="action-btn" title="Save Rack Preset">
-        💾 SAVE MATRIX
+        SAVE PRESET
       </button>
     </div>
   </header>
@@ -101,8 +101,8 @@
     <aside class="signal-flow-side-rack collapsed" id="signalFlowSideRack">
       <div class="side-rack-header">
         <div class="side-rack-title-group">
-          <span class="side-rack-model">SYS-FLOW // ROUTER</span>
-          <span class="side-rack-title">SIGNAL MATRIX</span>
+          <span class="side-rack-model">PROCESSING ORDER</span>
+          <span class="side-rack-title">SIGNAL FLOW</span>
         </div>
         <button class="side-rack-toggle-btn" id="toggleSideRackBtn" title="Collapse / Expand Side Rack">▶</button>
       </div>
@@ -686,55 +686,70 @@
             </div>
           </div>
 
-          <!-- Target Streaming LUFS Readout Badges -->
-          <div class="lufs-targets-bar">
-            <div class="lufs-badge apple" title="Apple Music Target: -16.0 LUFS">
-              <span class="lufs-lbl">APPLE MUSIC</span>
-              <span class="lufs-target-val">-16.0 LUFS</span>
-            </div>
-            <div class="lufs-badge spotify" title="Spotify Target: -14.0 LUFS">
-              <span class="lufs-lbl">SPOTIFY / YT</span>
-              <span class="lufs-target-val">-14.0 LUFS</span>
-            </div>
-            <div class="lufs-badge amazon" title="CD Mastering Target: -9.0 LUFS" style="background: rgba(255, 183, 3, 0.15); border-color: rgba(255, 183, 3, 0.4);">
-              <span class="lufs-lbl" style="color: #ffb703;">CD MASTER</span>
-              <span class="lufs-target-val" style="color: #ffb703;">-9.0 LUFS</span>
-            </div>
-          </div>
+          <div class="master-wide-body">
+            <div class="master-guide-panel">
+              <div class="streaming-meter-header">
+                <div>
+                  <span class="streaming-meter-title">UNIVERSAL STREAMING</span>
+                  <span class="streaming-meter-help">FULL-SONG LOUDNESS CHECK</span>
+                </div>
+                <button class="streaming-reset-btn" id="resetLoudnessMeter" type="button"
+                        title="Reset Integrated LUFS and maximum True Peak">RESET</button>
+              </div>
 
-          <div style="display: flex; gap: 10px; height: 105px; width: 100%;">
-            <!-- Master Gain Vertical Stereo LED Meter Cluster -->
-            <div class="limiter-led-cluster" style="height: 105px;">
-              <div class="limiter-led-col">
-                <span class="lim-led-lbl">L</span>
-                <div class="lim-led-vert-bar" id="masterLedL">
-                  <div class="lim-seg seg-red"></div><div class="lim-seg seg-red"></div>
-                  <div class="lim-seg seg-amber"></div><div class="lim-seg seg-amber"></div><div class="lim-seg seg-amber"></div><div class="lim-seg seg-amber"></div>
-                  <div class="lim-seg seg-cyan"></div><div class="lim-seg seg-cyan"></div><div class="lim-seg seg-cyan"></div><div class="lim-seg seg-cyan"></div><div class="lim-seg seg-cyan"></div><div class="lim-seg seg-cyan"></div>
+              <!-- Service values are visual playback references, not modes. -->
+              <div class="lufs-targets-bar">
+                <div class="lufs-badge apple" title="Approximate Apple Sound Check playback reference">
+                  <span class="lufs-lbl">APPLE REF</span>
+                  <span class="lufs-target-val">≈ -16 LUFS</span>
+                </div>
+                <div class="lufs-badge spotify" title="Spotify Normal playback normalization reference">
+                  <span class="lufs-lbl">SPOTIFY NORMAL</span>
+                  <span class="lufs-target-val">-14 LUFS</span>
                 </div>
               </div>
-              <div class="limiter-led-col">
-                <span class="lim-led-lbl">R</span>
-                <div class="lim-led-vert-bar" id="masterLedR">
-                  <div class="lim-seg seg-red"></div><div class="lim-seg seg-red"></div>
-                  <div class="lim-seg seg-amber"></div><div class="lim-seg seg-amber"></div><div class="lim-seg seg-amber"></div><div class="lim-seg seg-amber"></div>
-                  <div class="lim-seg seg-cyan"></div><div class="lim-seg seg-cyan"></div><div class="lim-seg seg-cyan"></div><div class="lim-seg seg-cyan"></div><div class="lim-seg seg-cyan"></div><div class="lim-seg seg-cyan"></div>
+
+              <div class="master-guide-steps" aria-label="How to measure a song for streaming">
+                <span><b>01</b> PRESS RESET</span>
+                <span><b>02</b> PLAY FROM START TO FINISH</span>
+                <span><b>03</b> CHECK LUFS AND TRUE PEAK</span>
+              </div>
+
+              <div class="master-output-control">
+                <div class="hw-knob-container">
+                  <div class="hw-rotary-knob master-dial" data-param="masterOut" data-min="-24" data-max="24" data-val="0" data-default="0" data-step="0.1" data-unit="dB"></div>
+                  <label>MASTER LEVEL</label>
                 </div>
               </div>
             </div>
 
-            <!-- Master OLED Telemetry & LUFS Loudness Meter -->
-            <div class="hw-oled-screen" style="flex: 1; height: 105px; padding: 0;">
-              <div class="screen-scanlines"></div><div class="screen-glare"></div>
-              <div class="offline-banner">[ OFFLINE // BYPASSED ]</div>
-              <canvas id="scopeCanvas" width="260" height="105"></canvas>
-            </div>
-          </div>
+            <div class="master-meter-stage">
+              <!-- Master Gain Vertical Stereo LED Meter Cluster -->
+              <div class="limiter-led-cluster master-led-cluster">
+                <div class="limiter-led-col">
+                  <span class="lim-led-lbl">L</span>
+                  <div class="lim-led-vert-bar" id="masterLedL">
+                    <div class="lim-seg seg-red"></div><div class="lim-seg seg-red"></div>
+                    <div class="lim-seg seg-amber"></div><div class="lim-seg seg-amber"></div><div class="lim-seg seg-amber"></div><div class="lim-seg seg-amber"></div>
+                    <div class="lim-seg seg-cyan"></div><div class="lim-seg seg-cyan"></div><div class="lim-seg seg-cyan"></div><div class="lim-seg seg-cyan"></div><div class="lim-seg seg-cyan"></div><div class="lim-seg seg-cyan"></div>
+                  </div>
+                </div>
+                <div class="limiter-led-col">
+                  <span class="lim-led-lbl">R</span>
+                  <div class="lim-led-vert-bar" id="masterLedR">
+                    <div class="lim-seg seg-red"></div><div class="lim-seg seg-red"></div>
+                    <div class="lim-seg seg-amber"></div><div class="lim-seg seg-amber"></div><div class="lim-seg seg-amber"></div><div class="lim-seg seg-amber"></div>
+                    <div class="lim-seg seg-cyan"></div><div class="lim-seg seg-cyan"></div><div class="lim-seg seg-cyan"></div><div class="lim-seg seg-cyan"></div><div class="lim-seg seg-cyan"></div><div class="lim-seg seg-cyan"></div>
+                  </div>
+                </div>
+              </div>
 
-          <div class="hw-knob-row" style="margin-top: 4px;">
-            <div class="hw-knob-container">
-              <div class="hw-rotary-knob master-dial" data-param="masterOut" data-min="-24" data-max="24" data-val="0" data-default="0" data-step="0.1" data-unit="dB"></div>
-              <label>MASTER LEVEL</label>
+              <!-- Expanded Master OLED Telemetry & LUFS Loudness Meter -->
+              <div class="hw-oled-screen master-oled-screen">
+                <div class="screen-scanlines"></div><div class="screen-glare"></div>
+                <div class="offline-banner">[ OFFLINE // BYPASSED ]</div>
+                <canvas id="scopeCanvas" width="640" height="225"></canvas>
+              </div>
             </div>
           </div>
         </div>
@@ -746,8 +761,8 @@
   <!-- Sleek Module Dock Bar -->
   <footer class="bottom-dock">
     <div class="dock-header">
-      <span class="dock-title">TELEMETRY MODULE MATRIX</span>
-      <span class="dock-subtitle">CLICK MATRIX TAB TO ENGAGE DECK UNIT</span>
+      <span class="dock-title">AVAILABLE MODULES</span>
+      <span class="dock-subtitle">SELECT A MODULE TO ADD IT TO THE RACK</span>
     </div>
     <div class="dock-tabs-scroll" id="dockTabsContainer"></div>
   </footer>
@@ -756,20 +771,20 @@
   <div class="scifi-modal-overlay" id="saveModal">
     <div class="scifi-modal">
       <div class="scifi-modal-header">
-        <span class="scifi-modal-title">💾 SAVE MATRIX PRESET</span>
+        <span class="scifi-modal-title">SAVE PRESET</span>
         <button class="scifi-modal-close" id="closeSaveModal">✕</button>
       </div>
       <div class="scifi-input-group">
-        <label>PRESET IDENTIFIER:</label>
-        <input type="text" id="presetNameInput" value="Custom Cyber Deck V1">
+        <label>PRESET NAME</label>
+        <input type="text" id="presetNameInput" value="Custom Rack 1">
       </div>
       <div class="scifi-modal-actions">
         <span class="preset-save-status" id="presetSaveStatus" role="status"></span>
-        <button class="action-btn" id="confirmSavePreset">SAVE TO RACK</button>
+        <button class="action-btn" id="confirmSavePreset">SAVE</button>
       </div>
     </div>
   </div>
 
-  <script type="module" src="app.js?v=20260730-suite-controls"></script>
+  <script type="module" src="app.js?v=20260730-archivo-local"></script>
 </body>
 </html>

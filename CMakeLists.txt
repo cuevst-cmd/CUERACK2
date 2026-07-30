@@ -127,6 +127,8 @@ juce_add_binary_data(CueRackBinaryAssets
         web_ui/style.css
         web_ui/app.js
         web_ui/sortable.min.js
+        web_ui/fonts/ArchivoVariable.ttf
+        web_ui/fonts/ArchivoOFL.txt
         "${CUERACK_JUCE_FRONTEND_DIR}/index.js"
         "${CUERACK_JUCE_FRONTEND_DIR}/check_native_interop.js")
 
