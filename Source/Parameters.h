@@ -70,6 +70,7 @@ namespace cue::pid
     inline constexpr auto revPredelay = "rev_predelay";
     inline constexpr auto revWidth    = "rev_width";
     inline constexpr auto revMix      = "rev_mix";
+    inline constexpr auto revMode     = "rev_mode";
 
     // Delay
     inline constexpr auto dlyOn       = "dly_on";
@@ -83,10 +84,18 @@ namespace cue::pid
 
     // Bit crusher
     inline constexpr auto crushOn     = "crush_on";
+    inline constexpr auto crushMode   = "crush_mode";
     inline constexpr auto crushBits   = "crush_bits";
     inline constexpr auto crushRate   = "crush_rate";
     inline constexpr auto crushDrive  = "crush_drive";
     inline constexpr auto crushMix    = "crush_mix";
+
+    // Dedicated valve/iron saturation (web rack)
+    inline constexpr auto satOn       = "sat_on";
+    inline constexpr auto satMode     = "sat_mode";
+    inline constexpr auto satDrive    = "sat_drive";
+    inline constexpr auto satTone     = "sat_tone";
+    inline constexpr auto satMix      = "sat_mix";
 
     // Chorus
     inline constexpr auto chOn        = "ch_on";
@@ -134,6 +143,20 @@ namespace cue::pid
     inline constexpr auto imgWidth    = "img_width";
     inline constexpr auto imgBassMono = "img_bassmono";
     inline constexpr auto imgXover    = "img_xover";
+    inline constexpr auto imgPan      = "img_pan";
+
+    // Unified web modulation suite. Legacy CH/FL/FG parameters remain
+    // registered for existing sessions and native-panel automation; the web
+    // rack suppresses those hidden processors and owns the suite below.
+    inline constexpr auto modOn       = "mod_on";
+    inline constexpr auto modMode     = "mod_mode";
+    inline constexpr auto modRate     = "mod_rate";
+    inline constexpr auto modDepth    = "mod_depth";
+    inline constexpr auto modFeedback = "mod_feedback";
+    inline constexpr auto modMix      = "mod_mix";
+    inline constexpr auto modChorusOn = "mod_chorus_on";
+    inline constexpr auto modFlangerOn = "mod_flanger_on";
+    inline constexpr auto modFlangusOn = "mod_flangus_on";
 
     // Master
     inline constexpr auto masterIn    = "master_in";
@@ -250,17 +273,57 @@ namespace cue
                                                       migratedGains[(size_t) band]));
         }
 
+        struct AddedParameterDefault
+        {
+            const char* id;
+            float value;
+        };
+
+        constexpr AddedParameterDefault addedParameterDefaults[]
+        {
+            { pid::satOn, 0.0f },       { pid::satMode, 0.0f },
+            { pid::satDrive, 12.0f },   { pid::satTone, 1.0f },
+            { pid::satMix, 100.0f },    { pid::imgPan, 0.0f },
+            { pid::modOn, 0.0f },       { pid::modMode, 0.0f },
+            { pid::modRate, 1.5f },     { pid::modDepth, 65.0f },
+            { pid::modFeedback, 40.0f }, { pid::modMix, 50.0f },
+            { pid::revMode, 0.0f },      { pid::crushMode, 0.0f }
+        };
+
+        for (const auto& parameter : addedParameterDefaults)
+            if (! state.getChildWithProperty ("id", parameter.id).isValid())
+                setStateParameterValue (state, parameter.id, parameter.value);
+
+        // Migrate the former single-choice modulation mode to the equivalent
+        // independent enable switch. New controls are tail-appended below so
+        // existing host automation indices remain stable.
+        const auto legacyModMode = juce::jlimit (
+            0, 2, juce::roundToInt (stateParameterValue (state, pid::modMode, 0.0f)));
+        constexpr const char* modulationEnableIds[]
+        {
+            pid::modChorusOn, pid::modFlangerOn, pid::modFlangusOn
+        };
+        for (int mode = 0; mode < 3; ++mode)
+            if (! state.getChildWithProperty ("id", modulationEnableIds[mode]).isValid())
+                setStateParameterValue (state, modulationEnableIds[mode],
+                                        mode == legacyModMode ? 1.0f : 0.0f);
+
         state.setProperty ("eqModel", 2, nullptr);
+        state.setProperty ("webControlModel", 2, nullptr);
     }
 
     inline const juce::StringArray compRatios   { "1.5:1", "2:1", "3:1", "4:1", "6:1", "10:1", "LIM" };   // LIM = inf:1, like the hardware
     inline const juce::StringArray compAttacks  { ".03", ".1", ".3", "1", "3", "10", "30" };            // ms
     inline const juce::StringArray compKnees    { "HARD", "MED", "SOFT" };
     inline const juce::StringArray compThrusts  { "NORM", "MED", "LOUD" };
-    inline const juce::StringArray compTypes    { "NEW", "OLD" };                                       // FF / FB
+    inline const juce::StringArray compTypes    { "API VCA", "OPTO T4" };                               // indices retained for session compatibility
     inline const juce::StringArray delayDivs    { "1/1", "1/2", "1/4", "1/4.", "1/4T", "1/8", "1/8.", "1/8T", "1/16" };
     inline const juce::StringArray halftimeSpeeds { "1/2X", "1/4X" };
     inline const juce::StringArray halftimeBars  { "1/2", "1", "2", "4", "8" };   // bars, when synced
+    inline const juce::StringArray saturationModes { "TRIODE 2ND", "PENTODE 3RD", "IRON CORE" };
+    inline const juce::StringArray modulationModes { "BOSS CE-1", "FLANGER", "FLANGUS 3-TAP" };
+    inline const juce::StringArray reverbModes { "EMT 140 BRIGHT", "EMT 140 WARM", "DATTORRO 3D" };
+    inline const juce::StringArray crusherModes { "SP-1200", "AKAI S900", "CHIPTUNE" };
 
     // Voicings after famous amplifiers (evocative, not trademarked)
     inline const juce::StringArray ampPresets { "JZ CLEAN", "TWEED 57", "BASS 59",
@@ -411,6 +474,40 @@ namespace cue
                 ParameterID { graphic_eq::gainParameterIds[(size_t) band], 1 },
                 String ("Graphic EQ ") + String (graphic_eq::frequencyLabels[(size_t) band]) + " Gain",
                 Range (-12.0f, 12.0f, 0.5f), 0.0f, dB));
+
+        // Web-rack parameters are appended so every pre-existing host-visible
+        // parameter keeps its original index and automation identity.
+        layout.add (std::make_unique<Pb> (ParameterID { pid::satOn, 1 },     "Saturation On", false),
+                    std::make_unique<Pc> (ParameterID { pid::satMode, 1 },   "Saturation Mode", saturationModes, 0),
+                    std::make_unique<P>  (ParameterID { pid::satDrive, 1 },  "Saturation Drive", Range (0.0f, 24.0f, 0.1f), 12.0f, dB),
+                    std::make_unique<P>  (ParameterID { pid::satTone, 1 },   "Saturation Tone", Range (-6.0f, 6.0f, 0.1f), 1.0f, dB),
+                    std::make_unique<P>  (ParameterID { pid::satMix, 1 },    "Saturation Mix", Range (0.0f, 100.0f, 1.0f), 100.0f, pct),
+                    std::make_unique<P>  (ParameterID { pid::imgPan, 1 },    "Imager Pan", Range (-100.0f, 100.0f, 1.0f), 0.0f, pct),
+                    std::make_unique<Pb> (ParameterID { pid::modOn, 1 },     "Modulation On", false),
+                    std::make_unique<Pc> (ParameterID { pid::modMode, 1 },   "Modulation Mode", modulationModes, 0),
+                    std::make_unique<P>  (ParameterID { pid::modRate, 1 },   "Modulation Rate", Range (0.05f, 5.0f, 0.01f, 0.5f), 1.5f, hz),
+                    std::make_unique<P>  (ParameterID { pid::modDepth, 1 },  "Modulation Depth", Range (0.0f, 100.0f, 1.0f), 65.0f, pct),
+                    std::make_unique<P>  (ParameterID { pid::modFeedback, 1 }, "Modulation Feedback", Range (-95.0f, 95.0f, 1.0f), 40.0f, pct),
+                    std::make_unique<P>  (ParameterID { pid::modMix, 1 },    "Modulation Mix", Range (0.0f, 100.0f, 1.0f), 50.0f, pct));
+
+        // Append each newly shipped control after every existing parameter.
+        // Inserting revMode into the earlier Reverb group would change host
+        // automation indices for all parameters that follow that group.
+        layout.add (std::make_unique<Pc> (ParameterID { pid::revMode, 1 },
+                                          "Reverb Mode", reverbModes, 0));
+
+        // Kept at the tail to preserve every previously shipped automation index.
+        layout.add (std::make_unique<Pc> (ParameterID { pid::crushMode, 1 },
+                                          "Crusher Model", crusherModes, 0));
+
+        // Independent suite enables are appended to preserve every previously
+        // shipped parameter index and automation identity.
+        layout.add (std::make_unique<Pb> (ParameterID { pid::modChorusOn, 1 },
+                                          "Modulation Chorus On", true),
+                    std::make_unique<Pb> (ParameterID { pid::modFlangerOn, 1 },
+                                          "Modulation Flanger On", false),
+                    std::make_unique<Pb> (ParameterID { pid::modFlangusOn, 1 },
+                                          "Modulation Flangus On", false));
 
         return layout;
     }

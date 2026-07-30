@@ -54,32 +54,36 @@ namespace cue
 
         if (t == Theme::light)
         {
-            colours::bg       = juce::Colour (0xffdce3ec);   // neutral backdrop
-            colours::panel    = juce::Colour (0xfff4f7fb);   // cool white plate
-            colours::panelHi  = juce::Colour (0xffffffff);   // selected details
-            colours::slot     = juce::Colour (0xffc9d3e0);   // recessed wells
-            colours::line     = juce::Colour (0xff94a3b8);   // outlines
-            colours::cream    = juce::Colour (0xff111827);   // ink (text/controls)
-            colours::creamDim = juce::Colour (0xff5a6577);   // secondary ink
-            colours::dark     = juce::Colour (0xff071019);   // marks on accent chips
+            // Light Ambient Canvas Board (Ref Image 2):
+            // Soft neutral ambient backdrop; pitch-black squircle cards float over it with deep shadows
+            colours::bg       = juce::Colour (0xffdbe2ed);   // soft neutral ambient backdrop
+            colours::panel    = juce::Colour (0xff0a0d14);   // glossy pitch-black squircle cards
+            colours::panelHi  = juce::Colour (0xff141824);   // card highlight details
+            colours::slot     = juce::Colour (0xff05070a);   // recessed wells
+            colours::line     = juce::Colour (0xff252e3d);   // subtle card outlines
+            colours::cream    = juce::Colour (0xfff4f7fb);   // high-contrast neon text / ink
+            colours::creamDim = juce::Colour (0xff9aa7b8);   // secondary ink
+            colours::dark     = juce::Colour (0xff05070a);   // marks on accent chips
         }
         else
         {
-            colours::bg       = juce::Colour (0xff0b0f17);
-            colours::panel    = juce::Colour (0xff141b26);
-            colours::panelHi  = juce::Colour (0xff1d2736);
-            colours::slot     = juce::Colour (0xff080c12);
-            colours::line     = juce::Colour (0xff354154);
-            colours::cream    = juce::Colour (0xfff7f8fa);
-            colours::creamDim = juce::Colour (0xff98a3b5);
-            colours::dark     = juce::Colour (0xff071019);
+            // Deep OLED Pitch Black Mode (Ref Image 1):
+            // Pure pitch black background with glowing dark cards
+            colours::bg       = juce::Colour (0xff000000);   // pitch-black OLED background
+            colours::panel    = juce::Colour (0xff0c0f17);   // dark squircle card plate
+            colours::panelHi  = juce::Colour (0xff171d2b);   // card detail
+            colours::slot     = juce::Colour (0xff06080d);   // recessed wells
+            colours::line     = juce::Colour (0xff273142);   // card outlines
+            colours::cream    = juce::Colour (0xfff7f8fa);   // vibrant white/neon text
+            colours::creamDim = juce::Colour (0xff98a3b5);   // secondary text
+            colours::dark     = juce::Colour (0xff05070a);   // marks on accent chips
         }
     }
 
-    // Raw primary accents need more ink on a light plate to remain readable.
+    // Accents stay vibrant neon across both light ambient and deep dark themes
     inline juce::Colour themedTitleColour (juce::Colour accent)
     {
-        return isLight() ? accent.interpolatedWith (colours::cream, 0.55f) : accent;
+        return accent;
     }
 
     // System UI font resolves to San Francisco on macOS and the native sans

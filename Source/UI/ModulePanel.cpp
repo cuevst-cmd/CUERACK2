@@ -331,9 +331,37 @@ void ModulePanel::paint (juce::Graphics& g)
 
     g.setColour (darkCardChrome ? accent.brighter (0.28f)
                                 : themedTitleColour (accent));
-    g.setFont (uiFont (titleFontHeight(), true));
-    g.drawText (title.toUpperCase(), 20, 8,
-                juce::jmax (0, getWidth() - (detailsEnabled ? 164 : 92)), 25,
+    
+    // Apple Watch / Live Activity style pill header badge
+    const auto titleX = 14.0f;
+    const auto titleY = 7.0f;
+    const auto titleW = (float) juce::jmax (0, getWidth() - (detailsEnabled ? 164 : 92));
+    const auto titleH = 22.0f;
+    const auto pillW = juce::jmin (titleW, 145.0f);
+    juce::Rectangle<float> titlePill (titleX, titleY, pillW, titleH);
+
+    // Pill background capsule
+    g.setColour (juce::Colour (0xff05070a).withAlpha (0.65f));
+    g.fillRoundedRectangle (titlePill, titleH * 0.5f);
+    g.setColour (accent.withAlpha (isPowered() ? 0.38f : 0.14f));
+    g.drawRoundedRectangle (titlePill, titleH * 0.5f, 1.0f);
+
+    // Glowing neon dot indicator
+    const auto dotX = titleX + 11.0f;
+    const auto dotY = titleY + titleH * 0.5f;
+    if (isPowered())
+    {
+        g.setColour (accent.withAlpha (0.35f));
+        g.fillEllipse (dotX - 5.0f, dotY - 5.0f, 10.0f, 10.0f);
+    }
+    g.setColour (isPowered() ? accent : colours::creamDim.withAlpha (0.4f));
+    g.fillEllipse (dotX - 2.5f, dotY - 2.5f, 5.0f, 5.0f);
+
+    // Badge text
+    g.setColour (isPowered() ? colours::cream : colours::creamDim.withAlpha (0.6f));
+    g.setFont (uiFont (10.5f, true));
+    g.drawText (title.toUpperCase(), (int) (titleX + 22.0f), (int) titleY,
+                (int) (titlePill.getWidth() - 26.0f), (int) titleH,
                 juce::Justification::centredLeft, false);
 
     if (tagline.isNotEmpty())
@@ -354,48 +382,61 @@ void ModulePanel::paintPanelSurface (juce::Graphics& g, juce::Rectangle<float> b
         return;
 
     const auto surface = b.reduced (5.5f, 4.5f).withTrimmedBottom (2.0f);
-    const auto radius = 16.0f;
+    const auto radius = 22.0f; // Apple squircle continuous corner radius
     const auto elevation = cardHover * (1.0f - cardPress * 0.45f)
-                           + (draggingHeader ? 0.75f : 0.0f);
+                           + (draggingHeader ? 0.85f : 0.0f);
 
-    g.setColour (juce::Colours::black.withAlpha (0.12f + elevation * 0.05f));
-    g.fillRoundedRectangle (surface.expanded (2.0f).translated (0.0f, 4.0f + elevation),
-                            radius + 2.0f);
-    g.setColour (juce::Colours::black.withAlpha (0.26f + elevation * 0.05f));
-    g.fillRoundedRectangle (surface.expanded (1.0f).translated (0.0f, 2.5f), radius + 1.0f);
+    // Multi-stage soft drop shadow for floating elevation on Light/Dark canvas
+    const auto shadowAlphaBase = isLight() ? 0.22f : 0.16f;
 
-    juce::ColourGradient titanium (juce::Colour (0xff263141),
+    // Wide ambient soft shadow
+    g.setColour (juce::Colours::black.withAlpha (shadowAlphaBase + elevation * 0.08f));
+    g.fillRoundedRectangle (surface.expanded (2.5f).translated (0.0f, 5.0f + elevation * 4.5f),
+                            radius + 3.0f);
+
+    // Mid contact shadow
+    g.setColour (juce::Colours::black.withAlpha ((shadowAlphaBase + 0.10f) + elevation * 0.06f));
+    g.fillRoundedRectangle (surface.expanded (1.0f).translated (0.0f, 2.5f + elevation * 2.0f),
+                            radius + 1.0f);
+
+    // Deep pitch-black / titanium card body
+    juce::ColourGradient titanium (juce::Colour (0xff171c26),
                                    surface.getCentreX(), surface.getY(),
-                                   juce::Colour (0xff080c13),
+                                   juce::Colour (0xff06090e),
                                    surface.getCentreX(), surface.getBottom(), false);
-    titanium.addColour (0.34, juce::Colour (0xff18212d));
-    titanium.addColour (0.74, juce::Colour (0xff0d131d));
+    titanium.addColour (0.35, juce::Colour (0xff0f141e));
+    titanium.addColour (0.75, juce::Colour (0xff090c12));
     g.setGradientFill (titanium);
     g.fillRoundedRectangle (surface, radius);
 
-    const auto glowAlpha = 0.065f + cardHover * 0.085f + cardActivity * 0.055f;
+    // Corner accent wash glow
+    const auto glowAlpha = 0.08f + cardHover * 0.09f + cardActivity * 0.07f;
     juce::ColourGradient accentWash (accent.withAlpha (glowAlpha),
-                                     surface.getRight() - surface.getWidth() * 0.20f,
-                                     surface.getY() + surface.getHeight() * 0.16f,
+                                     surface.getRight() - surface.getWidth() * 0.15f,
+                                     surface.getY() + surface.getHeight() * 0.15f,
                                      accent.withAlpha (0.0f),
-                                     surface.getRight() - surface.getWidth() * 0.62f,
-                                     surface.getY() + surface.getHeight() * 0.74f, true);
+                                     surface.getRight() - surface.getWidth() * 0.65f,
+                                     surface.getY() + surface.getHeight() * 0.75f, true);
     g.setGradientFill (accentWash);
     g.fillRoundedRectangle (surface, radius);
 
-    juce::ColourGradient sheen (juce::Colours::white.withAlpha (0.085f + cardHover * 0.04f),
+    // Top rim specular highlight sheen (glossy Apple hardware top edge)
+    juce::ColourGradient sheen (juce::Colours::white.withAlpha (0.16f + cardHover * 0.08f),
                                 surface.getCentreX(), surface.getY(),
                                 juce::Colours::white.withAlpha (0.0f),
-                                surface.getCentreX(), surface.getY() + surface.getHeight() * 0.44f,
+                                surface.getCentreX(), surface.getY() + surface.getHeight() * 0.38f,
                                 false);
     g.setGradientFill (sheen);
     g.fillRoundedRectangle (surface.reduced (1.0f), radius - 1.0f);
 
-    g.setColour (juce::Colours::white.withAlpha (0.15f + cardHover * 0.055f));
+    // Outline stroke
+    g.setColour (juce::Colours::white.withAlpha (0.13f + cardHover * 0.07f));
     g.drawRoundedRectangle (surface.reduced (0.5f), radius, 1.0f);
-    g.setColour (accent.withAlpha (0.38f + cardHover * 0.30f + cardActivity * 0.18f));
+
+    // Top specular arc highlight
+    g.setColour (accent.withAlpha (0.42f + cardHover * 0.32f + cardActivity * 0.20f));
     g.drawLine (surface.getX() + radius, surface.getY() + 1.0f,
-                surface.getRight() - radius, surface.getY() + 1.0f, 1.2f);
+                surface.getRight() - radius, surface.getY() + 1.0f, 1.4f);
 }
 
 void ModulePanel::paintOverChildren (juce::Graphics& g)

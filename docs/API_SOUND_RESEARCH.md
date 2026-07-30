@@ -4,9 +4,9 @@ Reference for the DSP implementation phase. The UI being built now already expos
 
 > Compressor note: these 2500 notes describe the original/legacy model. The
 > current compressor keeps those automation IDs and useful sidechain options,
-> but its gain element and colour path are now the optical/tube design detailed
-> in `OPTO_TUBE_COMPRESSOR.md`. The API research still applies to the EQ,
-> limiter and shared IronStage users.
+> but Type now selects the two models detailed in `OPTO_TUBE_COMPRESSOR.md`:
+> API VCA at the existing index 0 and OPTO T4 at index 1. The API research still
+> applies to the EQ, limiter and shared IronStage users.
 
 ## What makes the API sound
 
@@ -41,13 +41,15 @@ feed-forward RMS. The hardware ratio ladder ends at **infinity:1**. Knees:
 HARD = immediate ratio, MED = slight fade-in, SOFT = "over-easy" gradual
 approach.
 
-This detector/control contract was implemented in the first `ApiCompressor`
-and is deliberately retained around the new optical core (tilt sections remain
-normalised at 1 kHz so threshold calibration holds). `ApiLimiter` is a 2 ms
+This detector/control contract informed the first `ApiCompressor`. The current
+dual-topology model retains the ratio, attack, knee and Thrust control contract,
+while replacing NEW/OLD with distinct VCA/RMS and optical/peak branches (the
+tilt sections remain normalised at 1 kHz so threshold calibration holds).
+`ApiLimiter` is a 2 ms
 lookahead brickwall (sliding-window maximum + smoothed envelope + true
 ceiling clamp, constant reported latency). Verified numerically by
 `Source/DSP/tests/DynamicsTests.cpp` — ratio accuracy, LIM mode, unity below
-threshold, FB vs FF behaviour, Thrust bass rejection and 1 kHz calibration,
+threshold, VCA/Opto calibration, Thrust bass rejection and 1 kHz calibration,
 brickwall ceiling, latency, and transparency all pass.
 
 Sources: [UAD API 2500 manual](https://help.uaudio.com/hc/en-us/articles/4419505673620-API-2500-Bus-Compressor-Manual),
@@ -75,8 +77,8 @@ The parameters on our Compressor panel map 1:1 to the 2500:
 
 ## Mapping to CUE RACK modules
 
-- **Compressor** = CUE optical/tube model with the legacy Thrust, FF/FB, knee,
-  stepped attack/ratio, gain and mix automation contract
+- **Compressor** = CUE dual VCA/optical model with Thrust, knee, stepped
+  attack/ratio, gain and mix automation contract
 - **Limiter** = fast feed-forward peak limiter + 2520-style clip stage (API-flavored, not a specific unit)
 - **EQ** = 550B-style 4-band proportional-Q, stepped frequencies, ±12 dB, LF/HF shelf switches
 - **Reverb / Delay / Crusher / Imager** = clean digital; optionally run the IronStage lightly on their outputs for glue

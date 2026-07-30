@@ -9,17 +9,19 @@
 namespace cue::dsp
 {
     // ========================================================================
-    // OptoTubeCompressor -- stereo-linked optical compressor with a tube and
-    // transformer wet path.  ApiCompressor remains as an alias at the bottom
-    // of the file so existing processor code, tests, sessions and automation
-    // keep their public contract while the model behind it can evolve.
+    // DualTopologyCompressor -- stereo-linked bus compressor with independent
+    // VCA and optical detector/envelope branches plus a transformer/tube wet
+    // path. ApiCompressor and OptoTubeCompressor remain aliases at the bottom
+    // so existing processor code, tests, sessions and automation keep their
+    // public contract while the model behind it can evolve.
     //
     // The detector and gain computer retain the rack's established controls:
-    // stepped ratio/attack, selectable knee, sidechain Thrust and FF/FB mode.
-    // The gain element is now a dual-memory optical cell: short events recover
-    // from the fast branch while sustained reduction charges a slower branch
-    // and produces the long, program-dependent tail associated with opto
-    // compressors.  The greater channel reduction controls both channels.
+    // stepped ratio/attack, selectable knee and sidechain Thrust. API VCA uses
+    // an RMS detector and a single fast recovery envelope. OPTO T4 uses a
+    // peak detector and a dual-memory optical cell: short events recover from
+    // the fast branch while sustained reduction charges a slower branch and
+    // produces a long, program-dependent tail. Both branches run continuously
+    // and the greater channel reduction controls both channels.
     //
     // The audio path uses two slope-normalised, asymmetrical tube stages with
     // first-order ADAA on the nonlinear residual.  This suppresses aliasing
@@ -33,7 +35,7 @@ namespace cue::dsp
     // All storage and coefficients are fixed or prepared off the audio thread;
     // process() performs no allocation, locking or blocking work.
     // ========================================================================
-    class OptoTubeCompressor
+    class DualTopologyCompressor
     {
     public:
         //==================================================================
@@ -61,9 +63,19 @@ namespace cue::dsp
             makeupSmooth.reset (sr, 0.03);
             mixSmooth.reset (sr, 0.03);
             bypassSmooth.reset (sr, 0.015);
+            thresholdSmooth.reset (sr, 0.010);
+            reductionSlopeSmooth.reset (sr, 0.010);
+            kneeSmooth.reset (sr, 0.010);
+            thrustSmooth.reset (sr, 0.020);
+            modeSmooth.reset (sr, 0.030);
             makeupSmooth.setCurrentAndTargetValue (1.0f);
             mixSmooth.setCurrentAndTargetValue (1.0f);
             bypassSmooth.setCurrentAndTargetValue (1.0f);
+            thresholdSmooth.setCurrentAndTargetValue (0.0);
+            reductionSlopeSmooth.setCurrentAndTargetValue (2.0 / 3.0);
+            kneeSmooth.setCurrentAndTargetValue (4.0);
+            thrustSmooth.setCurrentAndTargetValue (0.0);
+            modeSmooth.setCurrentAndTargetValue (0.0);
             parameterStateInitialised = false;
             bypassStateInitialised = false;
 
@@ -82,17 +94,18 @@ namespace cue::dsp
             for (auto& f : dcBlock)    f.reset();
             for (auto& f : airFilter)  f.reset();
 
-            fastGrDb = slowGrDb = 0.0;
-            prevGain = 1.0;
+            vcaGrDb = optoFastGrDb = optoSlowGrDb = 0.0;
             sagState = 0.0;
             grDbAtomic.store (0.0f, std::memory_order_relaxed);
+            effectiveGrDbAtomic.store (0.0f, std::memory_order_relaxed);
+            grPeakDbAtomic.store (0.0f, std::memory_order_relaxed);
         }
 
         //==================================================================
         // Signature and parameter meanings intentionally match the original
         // compressor so host automation and rack presets remain valid.
         void setParams (float threshDb_, int ratioIdx, int attackIdx, float releaseSec,
-                        int kneeIdx, int thrustIdx, bool feedbackMode,
+                        int kneeIdx, int thrustIdx, bool optoMode,
                         float makeupDb, float mix01) noexcept
         {
             static constexpr double ratioReduction[7]
@@ -103,17 +116,17 @@ namespace cue::dsp
             static constexpr double attacksMs[7] { 0.03, 0.1, 0.3, 1.0, 3.0, 10.0, 30.0 };
             static constexpr double kneesDb[3] { 0.0, 4.0, 10.0 };
 
-            threshDb = (double) threshDb_;
-            reductionSlope = ratioReduction[juce::jlimit (0, 6, ratioIdx)];
-            kneeDb = kneesDb[juce::jlimit (0, 2, kneeIdx)];
-            thrustMode = juce::jlimit (0, 2, thrustIdx);
-            feedback = feedbackMode;
+            const auto threshold = (double) threshDb_;
+            const auto reductionSlope = ratioReduction[juce::jlimit (0, 6, ratioIdx)];
+            const auto kneeDb = kneesDb[juce::jlimit (0, 2, kneeIdx)];
+            const auto thrustPosition = (double) juce::jlimit (0, 2, thrustIdx);
+            const auto optoAmount = optoMode ? 1.0 : 0.0;
 
             const auto attackSec = attacksMs[juce::jlimit (0, 6, attackIdx)] * 0.001;
             const auto release = juce::jmax (0.01, (double) releaseSec);
 
             attackCoef = timeCoef (attackSec);
-            feedbackAttackCoef = timeCoef (juce::jmax (0.001, attackSec * 1.25));
+            optoAttackCoef = timeCoef (juce::jmax (0.001, attackSec * 1.25));
             releaseCoef = timeCoef (release);
 
             // A slower memory branch charges only on sustained reduction.  It
@@ -128,12 +141,22 @@ namespace cue::dsp
             {
                 makeupSmooth.setCurrentAndTargetValue (makeupGain);
                 mixSmooth.setCurrentAndTargetValue (mix);
+                thresholdSmooth.setCurrentAndTargetValue (threshold);
+                reductionSlopeSmooth.setCurrentAndTargetValue (reductionSlope);
+                kneeSmooth.setCurrentAndTargetValue (kneeDb);
+                thrustSmooth.setCurrentAndTargetValue (thrustPosition);
+                modeSmooth.setCurrentAndTargetValue (optoAmount);
                 parameterStateInitialised = true;
             }
             else
             {
                 makeupSmooth.setTargetValue (makeupGain);
                 mixSmooth.setTargetValue (mix);
+                thresholdSmooth.setTargetValue (threshold);
+                reductionSlopeSmooth.setTargetValue (reductionSlope);
+                kneeSmooth.setTargetValue (kneeDb);
+                thrustSmooth.setTargetValue (thrustPosition);
+                modeSmooth.setTargetValue (optoAmount);
             }
         }
 
@@ -161,7 +184,9 @@ namespace cue::dsp
 
             auto* left = buffer.getWritePointer (0);
             auto* right = nCh > 1 ? buffer.getWritePointer (1) : nullptr;
-            double meterGrDb = fastGrDb;
+            double meterGrDb = vcaGrDb;
+            double meterEffectiveGrDb = 0.0;
+            double blockPeakGrDb = 0.0;
 
             for (int i = 0; i < n; ++i)
             {
@@ -176,63 +201,59 @@ namespace cue::dsp
                 const auto preL = transformerPre[0].process (safeDryL);
                 const auto preR = right != nullptr ? transformerPre[1].process (safeDryR) : preL;
 
-                // Keep the sidechain filters and FF RMS integrators warm from
-                // the uncompressed signal in both modes.  FB applies the
-                // preceding optical gain to the peak tap below; switching mode
-                // therefore cannot expose a stale detector/filter history.
-                const auto scInputL = thrust (0, preL);
-                const auto scInputR = thrust (1, preR);
+                const auto thresholdDb = thresholdSmooth.getNextValue();
+                const auto slope = reductionSlopeSmooth.getNextValue();
+                const auto kneeDb = kneeSmooth.getNextValue();
+                const auto thrustPosition = thrustSmooth.getNextValue();
+                const auto optoAmount = modeSmooth.getNextValue();
+
+                // Keep both detector and envelope branches warm. Switching
+                // topology therefore crossfades between current states rather
+                // than exposing a stale detector or recovery tail.
+                const auto scInputL = thrust (0, preL, thrustPosition);
+                const auto scInputR = thrust (1, preR, thrustPosition);
 
                 rmsState[0] += rmsCoef * ((double) scInputL * scInputL - rmsState[0]);
                 rmsState[1] += rmsCoef * ((double) scInputR * scInputR - rmsState[1]);
 
-                double detDbL = -120.0, detDbR = -120.0;
-                if (feedback)
-                {
-                    detDbL = juce::Decibels::gainToDecibels (
-                                 (double) std::abs (scInputL * (float) prevGain), -120.0);
-                    detDbR = juce::Decibels::gainToDecibels (
-                                 (double) std::abs (scInputR * (float) prevGain), -120.0);
-                }
-                else
-                {
-                    detDbL = 10.0 * std::log10 (rmsState[0] + 1.0e-20);
-                    detDbR = 10.0 * std::log10 (rmsState[1] + 1.0e-20);
-                }
+                const auto rmsDetectorDb = juce::jmax (
+                    10.0 * std::log10 (rmsState[0] + 1.0e-20),
+                    10.0 * std::log10 (rmsState[1] + 1.0e-20));
+                const auto peakDetectorDb = juce::jmax (
+                    juce::Decibels::gainToDecibels ((double) std::abs (scInputL), -120.0),
+                    juce::Decibels::gainToDecibels ((double) std::abs (scInputR), -120.0))
+                    - 3.0102999566;
 
-                // The stronger detector controls a single gain cell for both
-                // channels, matching a hard-linked stereo optical pair.
-                const auto previousCellGrDb = juce::jmax (fastGrDb, slowGrDb);
-                auto detectorForCurve = juce::jmax (detDbL, detDbR);
-                if (feedback)
-                {
-                    // Undo the previous optical gain in the static curve so a
-                    // fast attack cannot overshoot and wait a full release to
-                    // recover.  The -3.01 dB calibration makes peak sine level
-                    // comparable to the RMS detector while retaining transient
-                    // sensitivity and feedback-mode ballistics.
-                    detectorForCurve += previousCellGrDb - 3.0102999566;
-                }
-                const auto targetGrDb = gainComputer (detectorForCurve);
+                // Both curves retain the selected static ratio. The detector
+                // and envelope topology provide the deliberate sonic contrast:
+                // controlled RMS VCA action versus transient-sensitive,
+                // program-dependent optical recovery.
+                const auto vcaTargetGrDb = gainComputer (rmsDetectorDb, thresholdDb, slope, kneeDb);
+                const auto optoTargetGrDb = gainComputer (peakDetectorDb, thresholdDb, slope, kneeDb);
 
-                const auto activeAttackCoef = feedback ? feedbackAttackCoef : attackCoef;
-                const auto fastCoef = targetGrDb > fastGrDb
-                                        ? juce::jmin (1.0, activeAttackCoef * (1.0 + 0.035 * targetGrDb))
-                                        : releaseCoef;
-                fastGrDb += fastCoef * (targetGrDb - fastGrDb);
+                const auto vcaCoef = vcaTargetGrDb > vcaGrDb
+                                       ? juce::jmin (1.0, attackCoef * (1.0 + 0.035 * vcaTargetGrDb))
+                                       : releaseCoef;
+                vcaGrDb += vcaCoef * (vcaTargetGrDb - vcaGrDb);
 
-                const auto memoryCoef = targetGrDb > slowGrDb
-                                          ? juce::jmin (1.0, memoryAttackCoef * (1.0 + 0.018 * targetGrDb))
-                                          : memoryReleaseCoef / (1.0 + 0.055 * slowGrDb);
-                slowGrDb += memoryCoef * (targetGrDb - slowGrDb);
+                const auto optoFastCoef = optoTargetGrDb > optoFastGrDb
+                                            ? juce::jmin (1.0, optoAttackCoef * (1.0 + 0.035 * optoTargetGrDb))
+                                            : releaseCoef;
+                optoFastGrDb += optoFastCoef * (optoTargetGrDb - optoFastGrDb);
 
-                const auto appliedGrDb = juce::jmax (fastGrDb, slowGrDb);
+                const auto memoryCoef = optoTargetGrDb > optoSlowGrDb
+                                          ? juce::jmin (1.0, memoryAttackCoef * (1.0 + 0.018 * optoTargetGrDb))
+                                          : memoryReleaseCoef / (1.0 + 0.055 * optoSlowGrDb);
+                optoSlowGrDb += memoryCoef * (optoTargetGrDb - optoSlowGrDb);
+
+                const auto optoGrDb = juce::jmax (optoFastGrDb, optoSlowGrDb);
+                const auto appliedGrDb = vcaGrDb + optoAmount * (optoGrDb - vcaGrDb);
                 meterGrDb = appliedGrDb;
-                prevGain = juce::Decibels::decibelsToGain (-appliedGrDb);
+                const auto gain = juce::Decibels::decibelsToGain (-appliedGrDb);
 
                 const auto makeup = (double) makeupSmooth.getNextValue();
-                auto wetL = (double) preL * prevGain * makeup;
-                auto wetR = (double) preR * prevGain * makeup;
+                auto wetL = (double) preL * gain * makeup;
+                auto wetR = (double) preR * gain * makeup;
 
                 // A shared, slow supply state keeps stereo imaging stable.  It
                 // is inactive around nominal level and gently compresses only
@@ -240,15 +261,20 @@ namespace cue::dsp
                 const auto sagTarget = juce::jmax (0.0, juce::jmax (std::abs (wetL), std::abs (wetR)) - 0.24);
                 const auto sagCoef = sagTarget > sagState ? sagAttackCoef : sagReleaseCoef;
                 sagState += sagCoef * (sagTarget - sagState);
-                const auto sagGain = 1.0 / (1.0 + 0.055 * sagState);
+                const auto sagDepth = vcaSagDepth + optoAmount * (optoSagDepth - vcaSagDepth);
+                const auto sagGain = 1.0 / (1.0 + sagDepth * sagState);
+                const auto voltageAmount = vcaVoltageTubeAmount
+                                         + optoAmount * (optoVoltageTubeAmount - vcaVoltageTubeAmount);
+                const auto outputAmount = vcaOutputTubeAmount
+                                        + optoAmount * (optoOutputTubeAmount - vcaOutputTubeAmount);
 
-                wetL = voltageTube[0].process ((float) (wetL * sagGain), voltageTubeAmount);
-                wetL = outputTube[0].process ((float) wetL, outputTubeAmount);
+                wetL = voltageTube[0].process ((float) (wetL * sagGain), voltageAmount);
+                wetL = outputTube[0].process ((float) wetL, outputAmount);
                 wetR = right != nullptr
-                         ? voltageTube[1].process ((float) (wetR * sagGain), voltageTubeAmount)
+                         ? voltageTube[1].process ((float) (wetR * sagGain), voltageAmount)
                          : wetL;
                 if (right != nullptr)
-                    wetR = outputTube[1].process ((float) wetR, outputTubeAmount);
+                    wetR = outputTube[1].process ((float) wetR, outputAmount);
 
                 wetL = dcBlock[0].process (airFilter[0].process (boundedLineOutput (
                            transformerDe[0].process ((float) wetL))));
@@ -259,6 +285,8 @@ namespace cue::dsp
 
                 const auto mix = (double) mixSmooth.getNextValue();
                 const auto power = (double) bypassSmooth.getNextValue();
+                meterEffectiveGrDb = appliedGrDb * power;
+                blockPeakGrDb = juce::jmax (blockPeakGrDb, meterEffectiveGrDb);
                 const auto parallelL = (double) dryL + (wetL - (double) dryL) * mix;
                 left[i] = (float) ((double) dryL + (parallelL - (double) dryL) * power);
                 if (right != nullptr)
@@ -269,13 +297,38 @@ namespace cue::dsp
             }
 
             // The UI applies its own mechanical needle damping, so publish the
-            // actual optical state at block end instead of an arbitrary peak.
+            // actual gain-cell state at block end for diagnostics/tests.
             grDbAtomic.store ((float) -meterGrDb, std::memory_order_relaxed);
+            effectiveGrDbAtomic.store ((float) -meterEffectiveGrDb, std::memory_order_relaxed);
+
+            // The editor polls much more slowly than the audio callback. Hold
+            // the strongest reduction until the message thread consumes it so
+            // a short transient cannot disappear between two 60 Hz UI ticks.
+            const auto blockPeak = (float) blockPeakGrDb;
+            auto observedPeak = grPeakDbAtomic.load (std::memory_order_relaxed);
+            // Validate the observation even when it is already larger. The UI
+            // may exchange the accumulator to zero between load and CAS; an
+            // early-out max loop could otherwise drop the next meter window.
+            for (;;)
+            {
+                const auto desiredPeak = juce::jmax (observedPeak, blockPeak);
+                if (grPeakDbAtomic.compare_exchange_weak (
+                        observedPeak, desiredPeak, std::memory_order_relaxed,
+                        std::memory_order_relaxed))
+                    break;
+            }
         }
 
         float getGainReductionDb() const noexcept
         {
             return grDbAtomic.load (std::memory_order_relaxed);
+        }
+
+        float consumeGainReductionPeakDb() noexcept
+        {
+            const auto heldPeak = -grPeakDbAtomic.exchange (0.0f, std::memory_order_relaxed);
+            const auto latestEffective = effectiveGrDbAtomic.load (std::memory_order_relaxed);
+            return juce::jmin (heldPeak, latestEffective);
         }
 
     private:
@@ -451,16 +504,19 @@ namespace cue::dsp
             double coefficient = 0.0, state = 0.0;
         };
 
-        float thrust (int ch, float x) noexcept
+        float thrust (int ch, float x, double position) noexcept
         {
             const auto medium = thrustLow[(size_t) ch].process (x);
             const auto loud = thrustHigh[(size_t) ch].process (medium);
-            return thrustMode == 0 ? x : (thrustMode == 1 ? medium : loud);
+            if (position <= 1.0)
+                return (float) ((double) x + position * ((double) medium - (double) x));
+            return (float) ((double) medium + (position - 1.0) * ((double) loud - (double) medium));
         }
 
-        double gainComputer (double detectorDb) const noexcept
+        static double gainComputer (double detectorDb, double thresholdDb,
+                                    double reductionSlope, double kneeDb) noexcept
         {
-            const auto over = detectorDb - threshDb;
+            const auto over = detectorDb - thresholdDb;
             if (kneeDb <= 0.0)
                 return over > 0.0 ? juce::jmin (48.0, reductionSlope * over) : 0.0;
 
@@ -501,8 +557,12 @@ namespace cue::dsp
         }
 
         //==================================================================
-        static constexpr double voltageTubeAmount = 0.14;
-        static constexpr double outputTubeAmount = 0.34;
+        static constexpr double vcaVoltageTubeAmount = 0.04;
+        static constexpr double vcaOutputTubeAmount = 0.10;
+        static constexpr double optoVoltageTubeAmount = 0.14;
+        static constexpr double optoOutputTubeAmount = 0.34;
+        static constexpr double vcaSagDepth = 0.015;
+        static constexpr double optoSagDepth = 0.055;
 
         std::array<TiltSection, 2> thrustLow, thrustHigh;
         std::array<Biquad, 2> transformerPre, transformerDe;
@@ -511,19 +571,21 @@ namespace cue::dsp
         std::array<OnePoleLowPass, 2> airFilter;
         std::array<double, 2> rmsState {};
         juce::SmoothedValue<float> makeupSmooth, mixSmooth, bypassSmooth;
+        juce::SmoothedValue<double> thresholdSmooth, reductionSlopeSmooth, kneeSmooth;
+        juce::SmoothedValue<double> thrustSmooth, modeSmooth;
 
         double sr = 44100.0;
-        double threshDb = 0.0, reductionSlope = 2.0 / 3.0, kneeDb = 4.0;
-        double rmsCoef = 0.01, attackCoef = 0.01, feedbackAttackCoef = 0.001, releaseCoef = 0.001;
+        double rmsCoef = 0.01, attackCoef = 0.01, optoAttackCoef = 0.001, releaseCoef = 0.001;
         double memoryAttackCoef = 0.001, memoryReleaseCoef = 0.0001;
         double sagAttackCoef = 0.001, sagReleaseCoef = 0.0001;
-        double fastGrDb = 0.0, slowGrDb = 0.0, prevGain = 1.0, sagState = 0.0;
-        int thrustMode = 0;
-        bool feedback = false;
+        double vcaGrDb = 0.0, optoFastGrDb = 0.0, optoSlowGrDb = 0.0, sagState = 0.0;
         bool parameterStateInitialised = false, bypassStateInitialised = false;
         std::atomic<float> grDbAtomic { 0.0f };
+        std::atomic<float> effectiveGrDbAtomic { 0.0f };
+        std::atomic<float> grPeakDbAtomic { 0.0f };
     };
 
     // Source compatibility for the processor and existing offline harness.
-    using ApiCompressor = OptoTubeCompressor;
+    using OptoTubeCompressor = DualTopologyCompressor;
+    using ApiCompressor = DualTopologyCompressor;
 }

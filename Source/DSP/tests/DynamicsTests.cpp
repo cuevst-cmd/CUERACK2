@@ -79,6 +79,18 @@ namespace
         return 10.0 * std::log10 (acc / std::max (1, b.getNumSamples() - start) + 1.0e-20);
     }
 
+    double rmsDbChannelLastPortion (const juce::AudioBuffer<float>& b, int channel, double fraction)
+    {
+        const auto start = (int) (b.getNumSamples() * (1.0 - fraction));
+        double acc = 0.0;
+        for (int i = start; i < b.getNumSamples(); ++i)
+        {
+            const auto v = b.getSample (channel, i);
+            acc += (double) v * v;
+        }
+        return 10.0 * std::log10 (acc / std::max (1, b.getNumSamples() - start) + 1.0e-20);
+    }
+
     bool hasNanOrInf (const juce::AudioBuffer<float>& b)
     {
         for (int ch = 0; ch < b.getNumChannels(); ++ch)
@@ -96,7 +108,7 @@ namespace
 //==============================================================================
 static void testCompressorRatio()
 {
-    // 1 kHz sine, -6 dB peak (-9.0 dB RMS); thresh -20, 4:1, hard knee, NEW.
+    // 1 kHz sine, -6 dB peak (-9.0 dB RMS); thresh -20, 4:1, hard knee, API VCA.
     // over = 11.0 dB -> expected GR = 11.0 * (1/4 - 1) = -8.25 dB
     MAKE_COMP(comp);
     auto out  = runSine (1000.0, juce::Decibels::decibelsToGain (-6.0f), 2.0, [&] (auto& b)
@@ -142,8 +154,8 @@ static void testCompressorBelowThreshold()
 
 static void testCompressorModes()
 {
-    // FF/RMS and FB/peak use different detector paths, but both must retain
-    // the selected steady-state transfer after peak-to-RMS calibration.
+    // VCA/RMS and Opto/peak use independent detector and envelope paths, but
+    // both retain the selected steady-state transfer after peak calibration.
     MAKE_COMP(c1);
     runSine (1000.0, juce::Decibels::decibelsToGain (-6.0f), 1.5, [&] (auto& b)
     {
@@ -156,10 +168,10 @@ static void testCompressorModes()
         c2.setParams (-20.0f, 3, 2, 0.3f, 1, 0, true, 0.0f, 1.0f);
         c2.process (b);
     });
-    const auto ff = c1.getGainReductionDb(), fb = c2.getGainReductionDb();
-    std::printf ("    (FF GR %.2f dB, FB GR %.2f dB)\n", ff, fb);
-    checkTrue (std::abs (ff - fb) < 1.0 && ff < -6.0f && fb < -6.0f,
-               "comp: FF/FB modes retain calibrated steady-state ratio");
+    const auto vca = c1.getGainReductionDb(), opto = c2.getGainReductionDb();
+    std::printf ("    (API VCA GR %.2f dB, OPTO T4 GR %.2f dB)\n", vca, opto);
+    checkTrue (std::abs (vca - opto) < 1.0 && vca < -6.0f && opto < -6.0f,
+               "comp: VCA/Opto modes retain calibrated steady-state ratio");
 }
 
 static void testThrust()
@@ -192,13 +204,13 @@ static void testThrust()
            "comp: Thrust calibrated at 1 kHz", k1.getGainReductionDb(), -8.25, 1.5);
 }
 
-static float compressorTailAfterBurst (double burstSeconds)
+static float compressorTailAfterBurst (double burstSeconds, bool optoMode)
 {
     MAKE_COMP(comp);
 
     runSine (1000.0, juce::Decibels::decibelsToGain (-6.0f), burstSeconds, [&] (auto& b)
     {
-        comp.setParams (-20.0f, 3, 5, 0.10f, 1, 0, false, 0.0f, 1.0f);
+        comp.setParams (-20.0f, 3, 5, 0.10f, 1, 0, optoMode, 0.0f, 1.0f);
         comp.process (b);
     });
 
@@ -209,7 +221,7 @@ static float compressorTailAfterBurst (double burstSeconds)
         const auto n = std::min (kBlock, remaining);
         silence.setSize (2, n, false, false, true);
         silence.clear();
-        comp.setParams (-20.0f, 3, 5, 0.10f, 1, 0, false, 0.0f, 1.0f);
+        comp.setParams (-20.0f, 3, 5, 0.10f, 1, 0, optoMode, 0.0f, 1.0f);
         comp.process (silence);
         remaining -= n;
     }
@@ -219,12 +231,134 @@ static float compressorTailAfterBurst (double burstSeconds)
 
 static void testOpticalMemory()
 {
-    const auto shortTail = compressorTailAfterBurst (0.025);
-    const auto sustainedTail = compressorTailAfterBurst (1.0);
-    std::printf ("    (GR after 120ms silence: short %.2f dB, sustained %.2f dB)\n",
-                 shortTail, sustainedTail);
+    const auto shortTail = compressorTailAfterBurst (0.025, true);
+    const auto sustainedTail = compressorTailAfterBurst (1.0, true);
+    const auto vcaTail = compressorTailAfterBurst (1.0, false);
+    std::printf ("    (GR after 120ms silence: Opto short %.2f dB, Opto sustained %.2f dB, VCA %.2f dB)\n",
+                 shortTail, sustainedTail, vcaTail);
     checkTrue (sustainedTail > shortTail + 1.5f,
                "comp: sustained audio charges slower optical release memory");
+    checkTrue (sustainedTail > vcaTail + 1.0f,
+               "comp: Opto recovery is program-dependent versus VCA");
+}
+
+static void testCompressorModeTransition()
+{
+    MAKE_COMP(comp);
+    juce::AudioBuffer<float> block (2, kBlock);
+    double phase = 0.0;
+    const auto phaseIncrement = juce::MathConstants<double>::twoPi * 997.0 / kSr;
+    float previous = 0.0f, previousPrevious = 0.0f;
+    float maxSecondDifference = 0.0f;
+
+    for (int blockIndex = 0; blockIndex < 80; ++blockIndex)
+    {
+        for (int i = 0; i < block.getNumSamples(); ++i)
+        {
+            const auto sample = 0.35f * (float) std::sin (phase);
+            phase += phaseIncrement;
+            block.setSample (0, i, sample);
+            block.setSample (1, i, sample);
+        }
+
+        const auto opto = blockIndex >= 40;
+        comp.setParams (-20.0f, 3, 3, 0.3f, 1, 0, opto, 0.0f, 1.0f);
+        comp.process (block);
+
+        if (blockIndex >= 39)
+            for (int i = 0; i < block.getNumSamples(); ++i)
+            {
+                const auto current = block.getSample (0, i);
+                const auto secondDifference = current - 2.0f * previous + previousPrevious;
+                maxSecondDifference = std::max (maxSecondDifference, std::abs (secondDifference));
+                previousPrevious = previous;
+                previous = current;
+            }
+        else
+        {
+            previousPrevious = block.getSample (0, block.getNumSamples() - 2);
+            previous = block.getSample (0, block.getNumSamples() - 1);
+        }
+    }
+
+    check (maxSecondDifference < 0.02f, "comp: VCA/Opto automation is click-free",
+           maxSecondDifference, 0.0, 0.02);
+}
+
+static void testCompressorFormats()
+{
+    for (const auto sampleRate : { 44100.0, 48000.0, 96000.0, 192000.0 })
+    {
+        cue::dsp::ApiCompressor comp;
+        comp.prepare ({ sampleRate, 257, 1 });
+        juce::AudioBuffer<float> mono (1, 257);
+        for (int i = 0; i < mono.getNumSamples(); ++i)
+            mono.setSample (0, i, 0.75f * std::sin ((float) i * 0.317f));
+        comp.setParams (-24.0f, 6, 0, 0.05f, 2, 2, true, 12.0f, 1.0f);
+        comp.process (mono);
+        checkTrue (! hasNanOrInf (mono), "comp: mono remains finite across sample rates");
+    }
+}
+
+static void testCompressorStereoLink()
+{
+    MAKE_COMP(comp);
+    constexpr auto seconds = 1.5;
+    const auto total = (int) (kSr * seconds);
+    juce::AudioBuffer<float> out (2, total), block (2, kBlock);
+    double phase = 0.0;
+    const auto phaseIncrement = juce::MathConstants<double>::twoPi * 1000.0 / kSr;
+
+    for (int written = 0; written < total;)
+    {
+        const auto n = std::min (kBlock, total - written);
+        block.setSize (2, n, false, false, true);
+        for (int i = 0; i < n; ++i)
+        {
+            const auto sine = (float) std::sin (phase);
+            phase += phaseIncrement;
+            block.setSample (0, i, juce::Decibels::decibelsToGain (-6.0f) * sine);
+            block.setSample (1, i, juce::Decibels::decibelsToGain (-30.0f) * sine);
+        }
+        comp.setParams (-20.0f, 3, 2, 0.3f, 0, 0, false, 0.0f, 1.0f);
+        comp.process (block);
+        for (int channel = 0; channel < 2; ++channel)
+            out.copyFrom (channel, written, block, channel, 0, n);
+        written += n;
+    }
+
+    const auto leftAttenuation = rmsDbChannelLastPortion (out, 0, 0.25) - (-9.0103);
+    const auto rightAttenuation = rmsDbChannelLastPortion (out, 1, 0.25) - (-33.0103);
+    check (std::abs (leftAttenuation - rightAttenuation) < 0.35,
+           "comp: stronger channel applies linked GR to both channels",
+           leftAttenuation - rightAttenuation, 0.0, 0.35);
+}
+
+static void testCompressorMeterPeakHold()
+{
+    MAKE_COMP(comp);
+    runSine (1000.0, juce::Decibels::decibelsToGain (-6.0f), 0.5, [&] (auto& b)
+    {
+        comp.setParams (-20.0f, 3, 0, 0.05f, 0, 0, false, 0.0f, 1.0f);
+        comp.process (b);
+    });
+
+    juce::AudioBuffer<float> silence (2, kBlock);
+    silence.clear();
+    for (int block = 0; block < 100; ++block)
+    {
+        comp.setParams (-20.0f, 3, 0, 0.05f, 0, 0, false, 0.0f, 1.0f);
+        comp.process (silence);
+    }
+
+    const auto endState = comp.getGainReductionDb();
+    const auto heldPeak = comp.consumeGainReductionPeakDb();
+    const auto consumedAgain = comp.consumeGainReductionPeakDb();
+    checkTrue (endState > -0.5f, "comp meter: gain cell recovers after transient");
+    checkTrue (heldPeak < -5.0f, "comp meter: transient GR held until UI poll");
+    check (std::abs (consumedAgain - endState) < 0.05f,
+           "comp meter: no-new-block poll retains latest GR",
+           consumedAgain, endState, 0.05);
 }
 
 static void testTubePathAndParallelMix()
@@ -372,6 +506,10 @@ int main()
     testCompressorModes();
     testThrust();
     testOpticalMemory();
+    testCompressorModeTransition();
+    testCompressorFormats();
+    testCompressorStereoLink();
+    testCompressorMeterPeakHold();
     testTubePathAndParallelMix();
     std::printf ("\n");
     testLimiterBrickwall();

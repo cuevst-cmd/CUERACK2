@@ -1,6 +1,6 @@
 cmake_minimum_required(VERSION 3.22)
 
-project(CUERACK VERSION 0.1.0)
+project(CUERACK VERSION 0.1.1)
 
 # Set deployment target to macOS 10.13+
 set(CMAKE_OSX_DEPLOYMENT_TARGET "10.13" CACHE STRING "Minimum macOS version")
@@ -50,6 +50,8 @@ endif()
 if(EXISTS "${CUERACK_JUCE_PATH}/CMakeLists.txt")
     message(STATUS "CUERACK: using local JUCE at ${CUERACK_JUCE_PATH}")
     add_subdirectory("${CUERACK_JUCE_PATH}" juce-build)
+    set(CUERACK_JUCE_FRONTEND_DIR
+        "${CUERACK_JUCE_PATH}/modules/juce_gui_extra/native/javascript")
 else()
     message(STATUS "CUERACK: no local JUCE at '${CUERACK_JUCE_PATH}' — "
                    "fetching JUCE ${CUERACK_JUCE_VERSION} via FetchContent.")
@@ -59,6 +61,13 @@ else()
         GIT_TAG        "${CUERACK_JUCE_VERSION}"
         GIT_SHALLOW    TRUE)
     FetchContent_MakeAvailable(juce)
+    set(CUERACK_JUCE_FRONTEND_DIR
+        "${juce_SOURCE_DIR}/modules/juce_gui_extra/native/javascript")
+endif()
+
+if(NOT EXISTS "${CUERACK_JUCE_FRONTEND_DIR}/index.js"
+   OR NOT EXISTS "${CUERACK_JUCE_FRONTEND_DIR}/check_native_interop.js")
+    message(FATAL_ERROR "JUCE web frontend sources were not found at ${CUERACK_JUCE_FRONTEND_DIR}")
 endif()
 
 # ------------------------------------------------------------------
@@ -92,6 +101,8 @@ juce_add_plugin(CUERACK
     NEEDS_MIDI_INPUT FALSE
     NEEDS_MIDI_OUTPUT FALSE
     IS_MIDI_EFFECT FALSE
+    NEEDS_WEB_BROWSER TRUE
+    NEEDS_WEBVIEW2 TRUE
     EDITOR_WANTS_KEYBOARD_FOCUS FALSE
     COPY_PLUGIN_AFTER_BUILD ${CUERACK_COPY_AFTER_BUILD}
     FORMATS ${CUERACK_FORMATS}
@@ -111,7 +122,13 @@ target_sources(CUERACK
 juce_add_binary_data(CueRackBinaryAssets
     NAMESPACE CueRackBinaryData
     SOURCES
-        Source/Assets/cue_logo.svg)
+        Source/Assets/cue_logo.svg
+        web_ui/index.html
+        web_ui/style.css
+        web_ui/app.js
+        web_ui/sortable.min.js
+        "${CUERACK_JUCE_FRONTEND_DIR}/index.js"
+        "${CUERACK_JUCE_FRONTEND_DIR}/check_native_interop.js")
 
 target_include_directories(CUERACK PRIVATE Source)
 
@@ -123,7 +140,8 @@ target_include_directories(CUERACK PRIVATE Source)
 # ------------------------------------------------------------------
 target_compile_definitions(CUERACK
     PUBLIC
-        JUCE_WEB_BROWSER=0
+        JUCE_WEB_BROWSER=1
+        $<$<PLATFORM_ID:Windows>:JUCE_USE_WIN_WEBVIEW2_WITH_STATIC_LINKING=1>
         JUCE_USE_CURL=0
         JUCE_VST3_CAN_REPLACE_VST2=0
         CUERACK_VERSION="${PROJECT_VERSION}"
@@ -135,8 +153,45 @@ target_link_libraries(CUERACK
         CueRackBinaryAssets
         juce::juce_audio_utils
         juce::juce_dsp
+        juce::juce_gui_extra
         juce::juce_opengl
     PUBLIC
         juce::juce_recommended_config_flags
         juce::juce_recommended_lto_flags
         juce::juce_recommended_warning_flags)
+
+# Optional fixed-signal DSP regression harness. Kept out of normal plugin
+# builds, but available to CLion/CI with -DCUERACK_BUILD_DSP_TESTS=ON.
+option(CUERACK_BUILD_DSP_TESTS "Build the offline dynamics regression harness" OFF)
+if(CUERACK_BUILD_DSP_TESTS)
+    include(CTest)
+    juce_add_console_app(CUERACK_DynamicsTests PRODUCT_NAME "CUE RACK Dynamics Tests")
+    target_sources(CUERACK_DynamicsTests PRIVATE Source/DSP/tests/DynamicsTests.cpp)
+    target_include_directories(CUERACK_DynamicsTests PRIVATE Source)
+    target_compile_definitions(CUERACK_DynamicsTests PRIVATE JUCE_USE_CURL=0)
+    target_link_libraries(CUERACK_DynamicsTests
+        PRIVATE
+            juce::juce_audio_basics
+            juce::juce_dsp
+        PUBLIC
+            juce::juce_recommended_config_flags
+            juce::juce_recommended_warning_flags)
+    add_test(NAME CUERACK_DynamicsTests COMMAND CUERACK_DynamicsTests)
+endif()
+
+# JUCE's VST3 helper writes moduleinfo.json after the bundle's initial ad-hoc
+# signature. Re-seal the completed bundle so macOS hosts do not reject it, then
+# refresh the optional installed copy with the valid final bundle.
+if(APPLE)
+    add_custom_command(TARGET CUERACK_VST3 POST_BUILD
+        COMMAND /usr/bin/codesign --force --deep --sign - "$<TARGET_BUNDLE_DIR:CUERACK_VST3>"
+        COMMENT "Re-signing completed CUE RACK VST3 bundle")
+
+    if(CUERACK_COPY_AFTER_BUILD)
+        add_custom_command(TARGET CUERACK_VST3 POST_BUILD
+            COMMAND "${CMAKE_COMMAND}" -E copy_directory
+                    "$<TARGET_BUNDLE_DIR:CUERACK_VST3>"
+                    "$ENV{HOME}/Library/Audio/Plug-Ins/VST3/CUE RACK.vst3"
+            COMMENT "Refreshing installed CUE RACK VST3 after final signing")
+    endif()
+endif()

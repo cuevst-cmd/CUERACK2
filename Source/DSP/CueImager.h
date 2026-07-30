@@ -2,6 +2,8 @@
 
 #include <juce_audio_basics/juce_audio_basics.h>
 
+#include <cmath>
+
 namespace cue::dsp
 {
     // ========================================================================
@@ -18,13 +20,16 @@ namespace cue::dsp
             nCh = numChannels;
             widthSmooth.reset (sr, 0.05);
             widthSmooth.setCurrentAndTargetValue (1.0f);
+            panSmooth.reset (sr, 0.05);
+            panSmooth.setCurrentAndTargetValue (0.0f);
             sideHP.reset();
             curXover = -1.0f;
         }
 
-        void setParams (float width01to2, bool bassMono_, float xoverHz)
+        void setParams (float width01to2, bool bassMono_, float xoverHz, float panMinus1To1)
         {
             widthSmooth.setTargetValue (juce::jlimit (0.0f, 2.0f, width01to2));
+            panSmooth.setTargetValue (juce::jlimit (-1.0f, 1.0f, panMinus1To1));
             bassMono = bassMono_;
 
             if (! juce::approximatelyEqual (curXover, xoverHz))
@@ -47,6 +52,7 @@ namespace cue::dsp
             for (int i = 0; i < n; ++i)
             {
                 const auto width = widthSmooth.getNextValue();
+                const auto pan = panSmooth.getNextValue();
 
                 auto mid  = 0.5f * (l[i] + r[i]);
                 auto side = 0.5f * (l[i] - r[i]);
@@ -56,14 +62,24 @@ namespace cue::dsp
 
                 side *= width;
 
-                l[i] = mid + side;
-                r[i] = mid - side;
+                // Stereo balance law: centre is unity, while either extreme
+                // smoothly attenuates the opposite channel without a +3 dB
+                // centre boost.
+                const auto leftGain = pan > 0.0f
+                                        ? std::cos (pan * juce::MathConstants<float>::halfPi)
+                                        : 1.0f;
+                const auto rightGain = pan < 0.0f
+                                         ? std::cos (-pan * juce::MathConstants<float>::halfPi)
+                                         : 1.0f;
+
+                l[i] = (mid + side) * leftGain;
+                r[i] = (mid - side) * rightGain;
             }
         }
 
     private:
         juce::SingleThreadedIIRFilter sideHP;
-        juce::SmoothedValue<float> widthSmooth;
+        juce::SmoothedValue<float> widthSmooth, panSmooth;
         double sr = 44100.0;
         int nCh = 2;
         float curXover = -1.0f;

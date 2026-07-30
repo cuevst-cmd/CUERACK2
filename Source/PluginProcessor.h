@@ -8,6 +8,7 @@
 #include "DSP/CueDelay.h"
 #include "DSP/CueReverb.h"
 #include "DSP/CueCrusher.h"
+#include "DSP/CueSaturation.h"
 #include "DSP/CueImager.h"
 #include "DSP/CueModulation.h"
 #include "DSP/CueHalftime.h"
@@ -59,6 +60,7 @@ public:
     // UI hooks
     float getOutputLevel()                  { return outputLevel.exchange (0.0f, std::memory_order_relaxed); }
     float getCompGainReductionDb() const    { return comp.getGainReductionDb(); }
+    float consumeCompGainReductionPeakDb() { return comp.consumeGainReductionPeakDb(); }
     float getLimiterGainReductionDb() const { return limiter.getGainReductionDb(); }
     int   getLimiterNumBands() const        { return limiter.getNumBands(); }
     float getLimiterBandGRDb (int b) const  { return limiter.getBandGainReductionDb (b); }
@@ -70,6 +72,11 @@ public:
     // UI thread: publish a validated visual rack order to the audio thread.
     // Fixed-size atomics avoid locks, allocation, and ValueTree access in processBlock().
     void setRackOrderFromUi (const juce::StringArray& order);
+    void setWebRackLayoutFromUi (const juce::StringArray& dspOrder,
+                                 const juce::StringArray& visibleCards,
+                                 const juce::StringArray& hiddenCards);
+    void setWebEqRangeFromUi (int rangeDb);
+    void synchronizeStateAfterUiLoad();
     juce::uint32 getStateRevision() const noexcept
     {
         return stateRevision.load (std::memory_order_acquire);
@@ -88,7 +95,7 @@ private:
     enum class Module : int
     {
         eq, comp, crusher, halftime, amp, chorus, flanger, flangus,
-        delay, reverb, imager, limiter,
+        delay, reverb, imager, limiter, saturation, modulation,
         count
     };
 
@@ -98,17 +105,20 @@ private:
     void setDefaultRackOrder() noexcept;
     void restoreRackOrderFromState();
 
-    // Serial chain order is published from the draggable UI as atomic ranks.
-    // Every audio module remains present exactly once; hidden modules are off
-    // but retain a deterministic position for later restoration.
+    // The complete serial chain is packed into one atomic word. The message
+    // thread publishes one coherent order and the audio thread loads it once.
     cue::dsp::ApiEQ         eq;
     cue::dsp::OptoTubeCompressor comp;
     cue::dsp::CueCrusher    crusher;
+    cue::dsp::CueSaturation saturation;
     cue::dsp::CueHalftime   halftime;
     cue::dsp::CueAmp        amp;
     cue::dsp::CueChorus     chorusFx;
     cue::dsp::CueFlanger    flangerFx;
     cue::dsp::CueFlangus    flangusFx;
+    cue::dsp::CueChorus     modulationChorusFx;
+    cue::dsp::CueFlanger    modulationFlangerFx;
+    cue::dsp::CueFlangus    modulationFlangusFx;
     cue::dsp::CueDelay      delay;
     cue::dsp::CueReverb     reverbFx;
     cue::dsp::CueImager     imager;
@@ -121,8 +131,9 @@ private:
     std::array<std::vector<float>, 2> rackDryDelay;
     int rackDryWrite = 0;
 
-    std::array<std::atomic<int>, numAudioModules> rackOrder;
+    std::atomic<juce::uint64> packedRackOrder { 0 };
     std::atomic<juce::uint32> stateRevision { 0 };
+    std::atomic<bool> webRackControlsActive { false };
     std::atomic<float> outputLevel { 0.0f }, midLevel { 0.0f }, sideLevel { 0.0f };
 
     JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR (CueRackAudioProcessor)

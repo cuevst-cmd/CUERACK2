@@ -28,7 +28,7 @@ static const char* kFragmentShader = R"(
     uniform vec4 uBackground;
     uniform vec4 uEQ;      // band gains -1..1 (MUD, BOXY, BITE, AIR)
     uniform vec4 uEQF;     // band freq positions 0..1
-    uniform vec4 uComp;    // squash, attackSlow, thrust, oldMode
+    uniform vec4 uComp;    // squash, attackSlow, thrust, optoMode
     uniform vec4 uLim;     // drive, ceilingAmt, release, -
     uniform vec4 uVerb;    // mix, size, decay, damp
     uniform vec4 uDly;     // mix, time, feedback, pingpong
@@ -116,7 +116,7 @@ static const char* kFragmentShader = R"(
         d += uOn1.y * uComp.y * 0.09 * pulse * (0.15 + 0.85 * uLevel) * sin (dot (n, dC) * 3.0 + t);
 
         // ...then the squash compresses the deformation's dynamic range
-        float knee = mix (6.0, 2.5, uComp.w);          // OLD (feedback) = softer
+        float knee = mix (6.0, 2.5, uComp.w);          // optical mode = softer
         d = d / (1.0 + uOn1.y * uComp.x * knee * abs (d));
 
         // LIMITER: hard ceiling shell flat-tops whatever pokes through
@@ -495,7 +495,7 @@ void VisualizerOrb::renderOpenGL()
                           + 0.5f * n01 (-raw (pid::compThresh), -10.0f, 40.0f);
     const auto compAtk    = raw (pid::compAttack) / 6.0f;
     const auto thrust     = raw (pid::compThrust) / 2.0f;
-    const auto oldMode    = raw (pid::compType);
+    const auto optoMode   = raw (pid::compType);
 
     const auto limDrive   = n01 (raw (pid::limGain), 0.0f, 24.0f);
     const auto limCeil    = juce::jlimit (0.0f, 1.0f, 0.45f * limDrive + 0.75f * n01 (-raw (pid::limCeiling), 0.0f, 20.0f));
@@ -572,7 +572,7 @@ void VisualizerOrb::renderOpenGL()
 
     set4 ("uEQ",  eq1, eq2, eq3, eq4);
     set4 ("uEQF", ef1, ef2, ef3, ef4);
-    set4 ("uComp", compSquash, compAtk, thrust, oldMode);
+    set4 ("uComp", compSquash, compAtk, thrust, optoMode);
     set4 ("uLim",  limDrive, limCeil, limRel, 0.0f);
     set4 ("uVerb", raw (pid::revMix) / 100.0f, raw (pid::revSize) / 100.0f,
                    n01 (raw (pid::revDecay), 0.1f, 15.0f), raw (pid::revDamp) / 100.0f);

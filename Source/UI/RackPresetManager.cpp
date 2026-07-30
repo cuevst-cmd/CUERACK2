@@ -27,7 +27,7 @@ namespace
                 { compOn, 1 }, { compThresh, -18 }, { compRatio, 2 }, { compAttack, 4 }, { compRelease, 0.22f },
                 { compKnee, 2 }, { compThrust, 1 }, { compMakeup, 2.0f }, { compMix, 90 },
                 { dlyOn, 1 }, { dlySync, 1 }, { dlyDiv, 5 }, { dlyFeedback, 18 }, { dlyTone, 4800 }, { dlyMix, 9 },
-                { revOn, 1 }, { revSize, 38 }, { revDecay, 1.6f }, { revPredelay, 42 }, { revDamp, 62 }, { revMix, 11 },
+                { revOn, 1 }, { revMode, 1 }, { revSize, 38 }, { revDecay, 1.6f }, { revPredelay, 42 }, { revDamp, 62 }, { revMix, 11 },
                 { limOn, 1 }, { limGain, 0.5f }, { limCeiling, -0.8f }, { macroSpace, 12 }, { macroFinish, 22 } } },
 
             { "DRUM KNOCK", "DRUMS", { "EQ", "COMP", "CRUSH", "LIM", "CUE", "MASTER" },
@@ -49,20 +49,21 @@ namespace
             { "SAMPLE DUST", "SAMPLES", { "CRUSH", "DLY", "VERB", "EQ", "CUE", "MASTER" },
               { { crushOn, 1 }, { crushBits, 10 }, { crushRate, 3 }, { crushDrive, 5 }, { crushMix, 34 },
                 { dlyOn, 1 }, { dlySync, 1 }, { dlyDiv, 7 }, { dlyFeedback, 28 }, { dlyTone, 3200 }, { dlyMix, 18 },
-                { revOn, 1 }, { revSize, 32 }, { revDecay, 1.2f }, { revDamp, 72 }, { revWidth, 82 }, { revMix, 13 },
+                { revOn, 1 }, { revMode, 1 }, { revSize, 32 }, { revDecay, 1.2f }, { revDamp, 72 }, { revWidth, 82 }, { revMix, 13 },
                 { eqOn, 1 }, { graphic_eq::gain250Id, -1 }, { graphic_eq::gain8kId, -2 },
                 { macroCharacter, 38 }, { macroSpace, 16 } } },
 
-            { "HALF CLOUD", "CREATIVE", { "HALF", "CHORUS", "DLY", "VERB", "IMG", "CUE", "MASTER" },
+            { "HALF CLOUD", "CREATIVE", { "HALF", "MOD", "DLY", "VERB", "IMG", "CUE", "MASTER" },
               { { htOn, 1 }, { htSpeed, 0 }, { htSync, 1 }, { htBars, 1 }, { htSmooth, 36 }, { htMix, 82 },
-                { chOn, 1 }, { chRate, 0.28f }, { chDepth, 42 }, { chDelay, 21 }, { chMix, 24 },
+                { modOn, 1 }, { modChorusOn, 1 }, { modFlangerOn, 0 }, { modFlangusOn, 0 },
+                { modRate, 0.28f }, { modDepth, 42 }, { modMix, 24 },
                 { dlyOn, 1 }, { dlySync, 1 }, { dlyDiv, 6 }, { dlyFeedback, 36 }, { dlyTone, 4200 }, { dlyMix, 22 },
-                { revOn, 1 }, { revSize, 72 }, { revDecay, 5.5f }, { revDamp, 58 }, { revWidth, 100 }, { revMix, 30 },
+                { revOn, 1 }, { revMode, 2 }, { revSize, 72 }, { revDecay, 5.5f }, { revDamp, 58 }, { revWidth, 100 }, { revMix, 30 },
                 { imgOn, 1 }, { imgWidth, 128 }, { macroMotion, 18 }, { macroSpace, 34 } } },
 
-            { "WIDE MOTION", "CREATIVE", { "CHORUS", "FLANGUS", "DLY", "IMG", "CUE", "MASTER" },
-              { { chOn, 1 }, { chRate, 0.45f }, { chDepth, 38 }, { chDelay, 18 }, { chFeedback, 8 }, { chMix, 28 },
-                { fgOn, 1 }, { fgRate, 0.22f }, { fgDepth, 36 }, { fgSpread, 82 }, { fgMix, 22 },
+            { "WIDE MOTION", "CREATIVE", { "MOD", "DLY", "IMG", "CUE", "MASTER" },
+              { { modOn, 1 }, { modChorusOn, 1 }, { modFlangerOn, 0 }, { modFlangusOn, 1 },
+                { modRate, 0.45f }, { modDepth, 38 }, { modFeedback, 40 }, { modMix, 28 },
                 { dlyOn, 1 }, { dlySync, 1 }, { dlyDiv, 7 }, { dlyFeedback, 22 }, { dlyPingPong, 1 }, { dlyMix, 14 },
                 { imgOn, 1 }, { imgWidth, 142 }, { imgBassMono, 1 }, { imgXover, 130 },
                 { macroMotion, 28 }, { macroSpace, 12 }, { macroFinish, 12 } } },
@@ -108,7 +109,7 @@ juce::ValueTree RackPresetManager::makeFactoryState (const FactoryDefinition& de
             child.setProperty ("value", setting.value, nullptr);
 
     static const juce::StringArray allPanels { "EQ", "COMP", "LIM", "CUE", "DLY", "VERB", "CRUSH",
-                                                "IMG", "MASTER", "CHORUS", "FLANGER", "FLANGUS", "HALF", "AMP" };
+                                                "IMG", "MASTER", "CHORUS", "FLANGER", "FLANGUS", "HALF", "AMP", "MOD" };
     juce::StringArray hidden;
     for (const auto& id : allPanels)
         if (! def.order.contains (id))
@@ -119,7 +120,7 @@ juce::ValueTree RackPresetManager::makeFactoryState (const FactoryDefinition& de
     state.setProperty ("presetName", def.name, nullptr);
     state.setProperty ("presetCategory", def.category, nullptr);
     state.setProperty ("presetFactory", true, nullptr);
-    state.setProperty ("presetVersion", 3, nullptr);
+    state.setProperty ("presetVersion", 4, nullptr);
     return state;
 }
 
@@ -187,7 +188,7 @@ juce::File RackPresetManager::saveUser (const juce::String& requestedName, const
     state.setProperty ("presetName", name, nullptr);
     state.setProperty ("presetCategory", category, nullptr);
     state.setProperty ("presetFactory", false, nullptr);
-    state.setProperty ("presetVersion", 3, nullptr);
+    state.setProperty ("presetVersion", 4, nullptr);
 
     auto stem = safeFilename (name);
     if (stem.isEmpty())

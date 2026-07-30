@@ -142,10 +142,10 @@ namespace cue
             release.setTooltip ("How quickly gain reduction recovers");
             knee.setTooltip ("Gain-reduction knee: hard, medium or soft");
             thrust.setTooltip ("Sidechain tilt: progressively reduces low-frequency pumping");
-            oldMode.setTooltip ("Feedback detector: gentler, rounder optical compression");
-            oldMode.getProperties().set ("cueToggleFontSize", 8.0);
-            oldMode.setName ("Old feedback detector mode");
-            oldMode.setLookAndFeel (&knobLook);
+            optoMode.setTooltip ("Optical T4 model: peak-sensitive, program-dependent recovery");
+            optoMode.getProperties().set ("cueToggleFontSize", 8.0);
+            optoMode.setName ("Opto T4 compressor model");
+            optoMode.setLookAndFeel (&knobLook);
             mix.setTooltip ("Parallel blend between dry and tube/opto paths");
 
             enableDetailsMode();
@@ -161,7 +161,7 @@ namespace cue
             {
                 slider->setLookAndFeel (nullptr);
             }
-            oldMode.setLookAndFeel (nullptr);
+            optoMode.setLookAndFeel (nullptr);
         }
 
         void setGRSource (std::function<float()> sourceDb)
@@ -189,7 +189,7 @@ namespace cue
         juce::Slider& release { addKnob (pid::compRelease, "RELEASE", " S", 2) };
         juce::Slider& knee    { addChoiceKnob (pid::compKnee, "KNEE", compKnees) };
         juce::Slider& thrust  { addChoiceKnob (pid::compThrust, "SC TILT", compThrusts) };
-        juce::ToggleButton& oldMode { addToggle (pid::compType, "OLD / FB") };
+        juce::ToggleButton& optoMode { addToggle (pid::compType, "OPTO T4") };
         juce::Slider& mix     { addKnob (pid::compMix, "MIX", " %", 0) };
 
         juce::Rectangle<int> heroRect, meterRect, lampRect;
@@ -224,7 +224,7 @@ namespace cue
             const auto labelInk = juce::Colour (0xffaab5c4);
             for (auto* slider : allSliders())
                 setControlLabelColour (*slider, labelInk);
-            oldMode.setColour (juce::ToggleButton::tickColourId, colours::cueTubeBlue);
+            optoMode.setColour (juce::ToggleButton::tickColourId, colours::cueTubeBlue);
         }
 
         void updateSecondaryControls()
@@ -239,10 +239,10 @@ namespace cue
                 slider->setWantsKeyboardFocus (detail > 0.94f);
             }
 
-            oldMode.setVisible (visible);
-            oldMode.setAlpha (detail);
-            oldMode.setInterceptsMouseClicks (detail > 0.94f, false);
-            oldMode.setWantsKeyboardFocus (detail > 0.94f);
+            optoMode.setVisible (visible);
+            optoMode.setAlpha (detail);
+            optoMode.setInterceptsMouseClicks (detail > 0.94f, false);
+            optoMode.setWantsKeyboardFocus (detail > 0.94f);
         }
 
         void cardDetailsChanged() override { updateSecondaryControls(); }
@@ -367,7 +367,7 @@ namespace cue
             placeKnob (mix, expandedCells[7], 39);
 
             auto modeArea = heroRect.reduced (8, 0).removeFromBottom (21);
-            oldMode.setBounds (modeArea.withSizeKeepingCentre (
+            optoMode.setBounds (modeArea.withSizeKeepingCentre (
                 juce::jmin (92, modeArea.getWidth()), 20));
             updateSecondaryControls();
         }
