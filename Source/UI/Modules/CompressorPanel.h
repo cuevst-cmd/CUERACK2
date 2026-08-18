@@ -48,8 +48,12 @@ namespace cue
 
         void layoutContent (juce::Rectangle<int> area) override
         {
-            meterRect    = area.removeFromBottom (44);
-            auto row3    = area.removeFromBottom (84);
+            const int meterH = juce::jlimit (24, 44, juce::roundToInt ((float) area.getHeight() * 0.16f));
+            meterRect = area.removeFromBottom (meterH);
+
+            const int row3H = juce::jlimit (44, 84, juce::roundToInt ((float) area.getHeight() * 0.35f));
+            auto row3 = area.removeFromBottom (row3H);
+
             const int h2 = area.getHeight() / 2;
             auto row1    = area.removeFromTop (h2);
             auto row2    = area;
@@ -64,23 +68,29 @@ namespace cue
 
             placeKnob (knee,   row3.removeFromLeft (colW), 42);
             placeKnob (thrust, row3.removeFromLeft (colW), 42);
-            oldMode.setBounds (row3.reduced (6, 0).withSizeKeepingCentre (colW - 12, 18));
+            oldMode.setBounds (row3.reduced (4, 0).withSizeKeepingCentre (juce::jmin (colW - 8, 100), 18));
         }
 
         void paintContent (juce::Graphics& g, juce::Rectangle<int>) override
         {
-            if (meterRect.getWidth() < 230 || meterRect.getHeight() < 20)
+            if (meterRect.getWidth() < 40 || meterRect.getHeight() < 12)
                 return;
 
-            auto r = meterRect.toFloat().reduced (8.0f, 6.0f);
+            auto r = meterRect.toFloat().reduced (6.0f, 4.0f);
 
-            g.setColour (colours::creamDim);
-            g.setFont (monoFont (9.5f));
-            g.drawText ("GR", r.removeFromLeft (20.0f), juce::Justification::centredLeft, false);
+            if (r.getWidth() > 80.0f)
+            {
+                g.setColour (colours::creamDim);
+                g.setFont (monoFont (9.0f));
+                g.drawText ("GR", r.removeFromLeft (20.0f), juce::Justification::centredLeft, false);
+            }
 
             // Live gain-reduction LEDs
             static const float ledDb[8] { 0.5f, 1.0f, 2.0f, 3.0f, 4.0f, 6.0f, 9.0f, 12.0f };
-            auto ledArea = r.removeFromLeft (170.0f);
+            const bool showGear = (r.getWidth() > 170.0f);
+            auto ledArea = showGear ? r.removeFromLeft (r.getWidth() - 36.0f) : r;
+            const float ledR = juce::jlimit (2.5f, 4.0f, ledArea.getHeight() * 0.35f);
+
             for (int i = 0; i < 8; ++i)
             {
                 const auto cx  = ledArea.getX() + ((float) i + 0.5f) / 8.0f * ledArea.getWidth();
@@ -88,28 +98,31 @@ namespace cue
                 const auto lit = dispGr >= ledDb[i];
 
                 g.setColour (colours::slot);
-                g.fillEllipse (cx - 4.0f, cy - 4.0f, 8.0f, 8.0f);
+                g.fillEllipse (cx - ledR, cy - ledR, ledR * 2.0f, ledR * 2.0f);
                 if (lit)
                 {
                     g.setColour (getAccent());
-                    g.fillEllipse (cx - 3.0f, cy - 3.0f, 6.0f, 6.0f);
+                    g.fillEllipse (cx - ledR * 0.75f, cy - ledR * 0.75f, ledR * 1.5f, ledR * 1.5f);
                 }
                 g.setColour (lit ? getAccent() : colours::creamDim.withAlpha (0.5f));
-                g.drawEllipse (cx - 4.0f, cy - 4.0f, 8.0f, 8.0f, 1.0f);
+                g.drawEllipse (cx - ledR, cy - ledR, ledR * 2.0f, ledR * 2.0f, 1.0f);
             }
 
             // Small gear (nod to the reference panel)
-            const auto gc = juce::Point<float> (r.getRight() - 24.0f, r.getCentreY());
-            g.setColour (colours::creamDim.withAlpha (0.8f));
-            const float gr = 13.0f;
-            g.drawEllipse (gc.x - gr, gc.y - gr, gr * 2.0f, gr * 2.0f, 1.4f);
-            g.drawEllipse (gc.x - gr * 0.45f, gc.y - gr * 0.45f, gr * 0.9f, gr * 0.9f, 1.2f);
-            for (int i = 0; i < 8; ++i)
+            if (showGear && r.getWidth() > 20.0f)
             {
-                const auto a  = (float) i * juce::MathConstants<float>::twoPi / 8.0f;
-                const auto p1 = gc.getPointOnCircumference (gr, a);
-                const auto p2 = gc.getPointOnCircumference (gr + 3.5f, a);
-                g.drawLine ({ p1, p2 }, 2.2f);
+                const auto gc = juce::Point<float> (r.getRight() - 14.0f, r.getCentreY());
+                g.setColour (colours::creamDim.withAlpha (0.8f));
+                const float gr = juce::jlimit (8.0f, 13.0f, r.getHeight() * 0.45f);
+                g.drawEllipse (gc.x - gr, gc.y - gr, gr * 2.0f, gr * 2.0f, 1.2f);
+                g.drawEllipse (gc.x - gr * 0.45f, gc.y - gr * 0.45f, gr * 0.9f, gr * 0.9f, 1.0f);
+                for (int i = 0; i < 8; ++i)
+                {
+                    const auto a  = (float) i * juce::MathConstants<float>::twoPi / 8.0f;
+                    const auto p1 = gc.getPointOnCircumference (gr, a);
+                    const auto p2 = gc.getPointOnCircumference (gr + 2.5f, a);
+                    g.drawLine ({ p1, p2 }, 1.6f);
+                }
             }
         }
 

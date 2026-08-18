@@ -23,8 +23,8 @@ namespace cue
 
         void paint (juce::Graphics& g) override
         {
-            const auto b = getLocalBounds().toFloat().reduced (10.0f, 6.0f);
-            if (b.getWidth() < 80.0f || b.getHeight() < 44.0f)
+            const auto b = getLocalBounds().toFloat().reduced (6.0f, 2.0f);
+            if (b.getWidth() < 36.0f || b.getHeight() < 18.0f)
                 return;
 
             const auto mix     = get (pid::htMix) * 0.01f;
@@ -33,16 +33,19 @@ namespace cue
             const auto alpha   = 0.35f + 0.6f * mix;
 
             auto lanes = b;
-            auto top    = lanes.removeFromTop (lanes.getHeight() * 0.5f).reduced (0.0f, 3.0f);
-            auto bottom = lanes.reduced (0.0f, 3.0f);
+            auto top    = lanes.removeFromTop (lanes.getHeight() * 0.5f).reduced (0.0f, 2.0f);
+            auto bottom = lanes.reduced (0.0f, 2.0f);
 
             g.setColour (colours::creamDim.withAlpha (0.3f));
             g.drawLine (b.getX(), b.getCentreY(), b.getRight(), b.getCentreY(), 1.0f);
 
-            g.setFont (monoFont (8.5f));
-            g.setColour (colours::creamDim);
-            g.drawText ("IN",  (int) b.getX() - 2, (int) top.getY() - 2, 24, 10, juce::Justification::left, false);
-            g.drawText ("OUT", (int) b.getX() - 2, (int) bottom.getY() - 2, 26, 10, juce::Justification::left, false);
+            if (b.getHeight() > 30.0f)
+            {
+                g.setFont (monoFont (8.0f));
+                g.setColour (colours::creamDim);
+                g.drawText ("IN",  (int) b.getX() - 2, (int) top.getY() - 2, 20, 9, juce::Justification::left, false);
+                g.drawText ("OUT", (int) b.getX() - 2, (int) bottom.getY() - 2, 22, 9, juce::Justification::left, false);
+            }
 
             const auto k = juce::MathConstants<float>::twoPi * 5.0f / b.getWidth();
 
@@ -115,8 +118,11 @@ namespace cue
 
         void layoutContent (juce::Rectangle<int> area) override
         {
-            viz.setBounds (area.removeFromTop (juce::jmax (40, area.getHeight() - 210)));
-            sync.setBounds (area.removeFromTop (20).reduced (6, 0));
+            const int vizH = juce::jlimit (30, 110, juce::roundToInt ((float) area.getHeight() * 0.32f));
+            viz.setBounds (area.removeFromTop (vizH));
+
+            const int toggleH = juce::jlimit (14, 20, juce::roundToInt ((float) area.getHeight() * 0.12f));
+            sync.setBounds (area.removeFromTop (toggleH).reduced (4, 0));
 
             auto row1 = area.removeFromTop (area.getHeight() / 2);
             const int c3 = row1.getWidth() / 3;

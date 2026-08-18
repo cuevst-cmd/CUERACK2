@@ -57,22 +57,26 @@ namespace cue
 
         void layoutContent (juce::Rectangle<int> area) override
         {
-            auto toggleRow = area.removeFromBottom (22);
-            area.removeFromBottom (4);
+            const int toggleH = juce::jlimit (14, 22, juce::roundToInt ((float) area.getHeight() * 0.12f));
+            auto toggleRow = area.removeFromBottom (toggleH);
+            area.removeFromBottom (2);
 
-            lfShelf.setBounds (toggleRow.removeFromLeft (toggleRow.getWidth() / 2).reduced (14, 0));
-            hfShelf.setBounds (toggleRow.reduced (14, 0));
+            lfShelf.setBounds (toggleRow.removeFromLeft (toggleRow.getWidth() / 2).reduced (juce::jmin (14, toggleRow.getWidth() / 6), 0));
+            hfShelf.setBounds (toggleRow.reduced (juce::jmin (14, toggleRow.getWidth() / 6), 0));
 
             const int colW = area.getWidth() / 4;
             for (int i = 0; i < 4; ++i)
             {
                 auto col     = area.removeFromLeft (colW);
-                bandRects[i] = col.reduced (3, 0);
+                bandRects[i] = col.reduced (2, 0);
 
-                col.reduce (6, 4);
-                bandLabels[i]->setBounds (col.removeFromTop (16));
-                rangeLabels[i]->setBounds (col.removeFromTop (11));
-                col.removeFromTop (2);
+                col.reduce (juce::jmin (4, col.getWidth() / 6), 2);
+                if (col.getHeight() > 80)
+                {
+                    bandLabels[i]->setBounds (col.removeFromTop (14));
+                    rangeLabels[i]->setBounds (col.removeFromTop (10));
+                    col.removeFromTop (2);
+                }
 
                 auto left = col.removeFromLeft (col.getWidth() / 2);
                 placeFader (*freqSliders[i], left);
@@ -85,7 +89,7 @@ namespace cue
             // One soft zone per band, sharp-edged, sitting under its controls
             for (int i = 0; i < 4; ++i)
             {
-                if (bandRects[i].getWidth() < 30 || bandRects[i].getHeight() < 30)
+                if (bandRects[i].getWidth() < 10 || bandRects[i].getHeight() < 10)
                     continue;
 
                 const auto z = bandRects[i].toFloat();
@@ -95,8 +99,11 @@ namespace cue
                 g.drawRect (z.reduced (0.5f), 1.0f);
 
                 // Hue chip at the top edge of each zone
-                g.setColour (bandHues[i]);
-                g.fillRect (z.getCentreX() - 12.0f, z.getY() + 1.5f, 24.0f, 2.5f);
+                if (z.getWidth() > 16.0f)
+                {
+                    g.setColour (bandHues[i]);
+                    g.fillRect (z.getCentreX() - 10.0f, z.getY() + 1.0f, 20.0f, 2.0f);
+                }
             }
         }
 

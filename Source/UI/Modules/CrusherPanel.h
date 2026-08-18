@@ -23,8 +23,8 @@ namespace cue
 
         void paint (juce::Graphics& g) override
         {
-            const auto b = getLocalBounds().toFloat().reduced (6.0f, 4.0f);
-            if (b.getWidth() < 60.0f || b.getHeight() < 30.0f)   // mid-animation / tiny panel
+            const auto b = getLocalBounds().toFloat().reduced (4.0f, 2.0f);
+            if (b.getWidth() < 30.0f || b.getHeight() < 16.0f)   // mid-animation / tiny panel
                 return;
 
             constexpr int cols = 18, rows = 9;
@@ -53,9 +53,9 @@ namespace cue
 
                 for (int rIdx = 0; rIdx < rows; ++rIdx)
                 {
-                    juce::Rectangle<float> cell (b.getX() + (float) c * cw + 1.5f,
-                                                 b.getY() + (float) rIdx * chh + 1.5f,
-                                                 cw - 3.0f, chh - 3.0f);
+                    juce::Rectangle<float> cell (b.getX() + (float) c * cw + 1.0f,
+                                                 b.getY() + (float) rIdx * chh + 1.0f,
+                                                 juce::jmax (1.0f, cw - 2.0f), juce::jmax (1.0f, chh - 2.0f));
                     if (rIdx == row)
                     {
                         g.setColour (colours::cueOrange.withAlpha (bright));
@@ -110,11 +110,14 @@ namespace cue
 
         void layoutContent (juce::Rectangle<int> area) override
         {
-            screen.setBounds (area.removeFromTop (area.getHeight() - 224).reduced (4, 2));
-            auto row1 = area.removeFromTop (112);
+            const int screenH = juce::jlimit (32, 120, juce::roundToInt ((float) area.getHeight() * 0.35f));
+            screen.setBounds (area.removeFromTop (screenH).reduced (4, 2));
+
+            const int h2 = area.getHeight() / 2;
+            auto row1 = area.removeFromTop (h2);
             auto row2 = area;
 
-            placeKnob (bits,  row1.removeFromLeft (row1.getWidth() / 2), 62);
+            placeKnob (bits,  row1.removeFromLeft (row1.getWidth() / 2), 56);
             placeKnob (rate,  row1, 52);
             placeKnob (drive, row2.removeFromLeft (row2.getWidth() / 2), 52);
             placeKnob (mix,   row2, 52);

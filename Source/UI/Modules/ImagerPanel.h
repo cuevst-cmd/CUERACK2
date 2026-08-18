@@ -26,9 +26,9 @@ namespace cue
         {
             const auto b      = getLocalBounds().toFloat();
             const auto centre = b.getCentre();
-            const auto radius = juce::jmin (b.getWidth(), b.getHeight()) * 0.5f - 10.0f;
+            const auto radius = juce::jmin (b.getWidth(), b.getHeight()) * 0.5f - 4.0f;
 
-            if (radius < 8.0f)                                   // mid-animation / tiny panel
+            if (radius < 4.0f)                                   // mid-animation / tiny panel
                 return;
 
             // frame: ring + crosshair + diagonals
@@ -44,12 +44,15 @@ namespace cue
                 g.drawLine ({ p1, p2 }, 1.0f);
             }
 
-            g.setFont (monoFont (9.5f));
-            g.setColour (colours::creamDim);
-            g.drawText ("L", (int) (centre.x - radius) - 2, (int) centre.y - 16, 10, 10,
-                        juce::Justification::centred, false);
-            g.drawText ("R", (int) (centre.x + radius) - 8, (int) centre.y - 16, 10, 10,
-                        juce::Justification::centred, false);
+            if (radius > 16.0f)
+            {
+                g.setFont (monoFont (8.5f));
+                g.setColour (colours::creamDim);
+                g.drawText ("L", (int) (centre.x - radius) - 2, (int) centre.y - 14, 10, 10,
+                            juce::Justification::centred, false);
+                g.drawText ("R", (int) (centre.x + radius) - 8, (int) centre.y - 14, 10, 10,
+                            juce::Justification::centred, false);
+            }
 
             // goniometer cloud: x = side, y = mid
             const auto sx = juce::jmin (radius, dispSide * radius * 2.4f);
@@ -118,11 +121,14 @@ namespace cue
 
         void layoutContent (juce::Rectangle<int> area) override
         {
-            scope.setBounds (area.removeFromTop (area.getHeight() - 166).reduced (2));
-            auto toggleRow = area.removeFromBottom (22);
-            bassMono.setBounds (toggleRow.withSizeKeepingCentre (110, 20));
+            const int toggleH = juce::jlimit (16, 22, juce::roundToInt ((float) area.getHeight() * 0.12f));
+            auto toggleRow = area.removeFromBottom (toggleH);
+            bassMono.setBounds (toggleRow.withSizeKeepingCentre (juce::jmin (110, toggleRow.getWidth() - 8), toggleH - 2));
 
-            placeKnob (width, area.removeFromLeft (area.getWidth() / 2), 68);
+            const int scopeH = juce::jlimit (36, 160, juce::roundToInt ((float) area.getHeight() * 0.48f));
+            scope.setBounds (area.removeFromTop (scopeH).reduced (2));
+
+            placeKnob (width, area.removeFromLeft (area.getWidth() / 2), 64);
             placeKnob (xover, area, 52);
         }
 

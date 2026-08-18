@@ -22,11 +22,11 @@ namespace cue
 
         void paint (juce::Graphics& g) override
         {
-            const auto b = getLocalBounds().toFloat().reduced (8.0f, 4.0f);
-            if (b.getWidth() < 90.0f || b.getHeight() < 34.0f)
+            const auto b = getLocalBounds().toFloat().reduced (6.0f, 2.0f);
+            if (b.getWidth() < 40.0f || b.getHeight() * 0.5f < 8.0f)
                 return;
 
-            const auto reelR = juce::jmin (b.getHeight() * 0.42f, b.getWidth() * 0.18f);
+            const auto reelR = juce::jmin (b.getHeight() * 0.44f, b.getWidth() * 0.20f);
             const auto cy    = b.getCentreY();
             const auto cxL   = b.getX() + b.getWidth() * 0.26f;
             const auto cxR   = b.getX() + b.getWidth() * 0.74f;
@@ -129,16 +129,19 @@ namespace cue
 
         void layoutContent (juce::Rectangle<int> area) override
         {
-            reels.setBounds (area.removeFromTop (juce::jmax (56, area.getHeight() - 250)));
+            const int reelsH = juce::jlimit (36, 120, juce::roundToInt ((float) area.getHeight() * 0.32f));
+            reels.setBounds (area.removeFromTop (reelsH));
 
-            auto row1 = area.removeFromTop (juce::jmin (140, area.getHeight() - 110));
+            const int row1H = juce::jlimit (50, 140, juce::roundToInt ((float) area.getHeight() * 0.52f));
+            auto row1 = area.removeFromTop (row1H);
             auto timeCell = row1.removeFromLeft (row1.getWidth() / 2);
-            placeKnob (time, timeCell, 72);
+            placeKnob (time, timeCell, juce::jmin (72, row1H - 10));
 
-            auto side = row1.reduced (8, 4);
-            sync.setBounds (side.removeFromTop (20));
-            pingPong.setBounds (side.removeFromBottom (20));
-            placeKnob (division, side, 40);
+            auto side = row1.reduced (4, 2);
+            const int toggleH = juce::jlimit (14, 20, side.getHeight() / 4);
+            sync.setBounds (side.removeFromTop (toggleH));
+            pingPong.setBounds (side.removeFromBottom (toggleH));
+            placeKnob (division, side, juce::jmin (42, side.getHeight() - 10));
 
             const int colW = area.getWidth() / 3;
             placeKnob (feedback, area.removeFromLeft (colW), 50);

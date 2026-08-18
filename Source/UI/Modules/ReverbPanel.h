@@ -47,9 +47,9 @@ namespace cue
         {
             const auto b      = getLocalBounds().toFloat();
             const auto centre = b.getCentre();
-            const auto maxR   = juce::jmin (b.getWidth(), b.getHeight()) * 0.5f - 6.0f;
+            const auto maxR   = juce::jmin (b.getWidth(), b.getHeight()) * 0.5f - 4.0f;
 
-            if (maxR < 8.0f)                                     // mid-animation / tiny panel
+            if (maxR < 4.0f)                                     // mid-animation / tiny panel
                 return;
 
             const auto size01  = norm (pid::revSize)  / 100.0f;
@@ -156,18 +156,20 @@ namespace cue
 
         void layoutContent (juce::Rectangle<int> area) override
         {
-            // the animated space takes every pixel the knobs don't need
-            space.setBounds (area.removeFromTop (area.getHeight() - 152).reduced (2, 0));
-            auto row1 = area.removeFromTop (76);
+            const int spaceH = juce::jlimit (36, 140, juce::roundToInt ((float) area.getHeight() * 0.38f));
+            space.setBounds (area.removeFromTop (spaceH).reduced (2, 0));
+
+            const int h2 = area.getHeight() / 2;
+            auto row1 = area.removeFromTop (h2);
             auto row2 = area;
 
             const int colW = row1.getWidth() / 3;
-            placeKnob (size,  row1.removeFromLeft (colW), 46);
-            placeKnob (decay, row1.removeFromLeft (colW), 46);
-            placeKnob (damp,  row1, 46);
-            placeKnob (predelay, row2.removeFromLeft (colW), 46);
-            placeKnob (width,    row2.removeFromLeft (colW), 46);
-            placeKnob (mix,      row2, 46);
+            placeKnob (size,     row1.removeFromLeft (colW), 48);
+            placeKnob (decay,    row1.removeFromLeft (colW), 48);
+            placeKnob (damp,     row1, 48);
+            placeKnob (predelay, row2.removeFromLeft (colW), 48);
+            placeKnob (width,    row2.removeFromLeft (colW), 48);
+            placeKnob (mix,      row2, 48);
         }
 
         JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR (ReverbPanel)

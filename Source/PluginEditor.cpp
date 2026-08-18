@@ -95,8 +95,8 @@ CueRackAudioProcessorEditor::CueRackAudioProcessorEditor (CueRackAudioProcessor&
                            [this] { processorRef.resetLoudnessMeasurement(); });
 
     setResizable (true, true);
-    setResizeLimits (920, 700, 2800, 1950);
-    setSize (1180, 900);
+    setResizeLimits (600, 360, 2560, 1600);
+    setSize (1240, 700);
 
     applyThemeToUi();   // make sure a restored light theme skins everything
     startTimerHz (30);

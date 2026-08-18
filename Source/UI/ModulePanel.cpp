@@ -306,14 +306,20 @@ juce::Label& ModulePanel::addStatic (const juce::String& text, float fontHeight,
 void ModulePanel::placeKnob (juce::Slider& s, juce::Rectangle<int> cell, int knobSize)
 {
     // Knob + label move as one unit, label hugging the knob's bottom edge.
-    constexpr int labelH = 15, gap = 1;
-    const int k = juce::jmin (knobSize, juce::jmax (24, cell.getHeight() - labelH - gap));
+    const int labelH = cell.getHeight() < 42 ? 12 : 15;
+    const int gap = 1;
+    const int maxK = juce::jmax (16, cell.getHeight() - labelH - gap);
+    const int k = juce::jmin (knobSize, juce::jmin (cell.getWidth(), maxK));
 
-    auto unit = cell.withSizeKeepingCentre (cell.getWidth(), k + gap + labelH);
+    const int totalH = juce::jmin (cell.getHeight(), k + gap + labelH);
+    auto unit = cell.withSizeKeepingCentre (cell.getWidth(), totalH);
     s.setBounds (unit.removeFromTop (k).withSizeKeepingCentre (k, k));
     unit.removeFromTop (gap);
     if (auto* l = labelFor[&s])
+    {
+        l->setFont (monoFont (labelH < 15 ? 9.5f : 11.0f));
         l->setBounds (unit);
+    }
 }
 
 void ModulePanel::placeFader (juce::Slider& s, juce::Rectangle<int> cell)

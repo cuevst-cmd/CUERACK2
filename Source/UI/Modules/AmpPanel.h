@@ -22,8 +22,8 @@ namespace cue
 
         void paint (juce::Graphics& g) override
         {
-            const auto b = getLocalBounds().toFloat().reduced (10.0f, 6.0f);
-            if (b.getWidth() < 100.0f || b.getHeight() < 44.0f)
+            const auto b = getLocalBounds().toFloat().reduced (6.0f, 3.0f);
+            if (b.getWidth() < 36.0f || b.getHeight() < 18.0f)
                 return;
 
             // chassis
@@ -39,7 +39,7 @@ namespace cue
 
             const auto tubeH = b.getHeight() * 0.72f;
             const auto tubeW = juce::jmin (20.0f, b.getWidth() * 0.08f);
-            const auto cy    = b.getCentreY() + 2.0f;
+            const auto cy    = b.getCentreY() + 1.0f;
 
             for (int i = 0; i < 4; ++i)
             {
@@ -51,7 +51,7 @@ namespace cue
 
                 // halo
                 g.setColour (colours::cueTube.withAlpha (glow * 0.30f));
-                g.fillEllipse (tube.expanded (7.0f + 5.0f * glow, 5.0f + 4.0f * glow));
+                g.fillEllipse (tube.expanded (juce::jmin (6.0f, 4.0f + 3.0f * glow), juce::jmin (5.0f, 3.0f + 3.0f * glow)));
 
                 // glass envelope
                 g.setColour (colours::slot.brighter (0.10f));
@@ -61,22 +61,22 @@ namespace cue
 
                 // filament: hot centre line + coil ticks
                 g.setColour (colours::cueTube.withAlpha (0.35f + 0.65f * glow));
-                g.drawLine (cx, tube.getY() + 6.0f, cx, tube.getBottom() - 6.0f, 1.8f);
+                g.drawLine (cx, tube.getY() + 4.0f, cx, tube.getBottom() - 4.0f, 1.6f);
                 for (int k = 0; k < 4; ++k)
                 {
-                    const auto y = tube.getY() + 8.0f + (tubeH - 16.0f) * (float) k / 3.0f;
-                    g.drawLine (cx - 3.0f, y, cx + 3.0f, y, 1.2f);
+                    const auto y = tube.getY() + 6.0f + (tubeH - 12.0f) * (float) k / 3.0f;
+                    g.drawLine (cx - 2.5f, y, cx + 2.5f, y, 1.0f);
                 }
 
                 // base pins
                 g.setColour (colours::creamDim.withAlpha (0.5f));
-                g.fillRect (cx - tubeW * 0.35f, tube.getBottom(), tubeW * 0.7f, 3.0f);
+                g.fillRect (cx - tubeW * 0.35f, tube.getBottom(), tubeW * 0.7f, 2.0f);
             }
 
             // pilot lamp
             const auto on = get (pid::ampOn) > 0.5f;
             g.setColour (on ? colours::cueTube : colours::creamDim.withAlpha (0.4f));
-            g.fillEllipse (b.getRight() - 16.0f, b.getY() + 8.0f, 6.0f, 6.0f);
+            g.fillEllipse (b.getRight() - 14.0f, b.getY() + 6.0f, 5.0f, 5.0f);
         }
 
     private:
@@ -124,7 +124,8 @@ namespace cue
 
         void layoutContent (juce::Rectangle<int> area) override
         {
-            tubes.setBounds (area.removeFromTop (juce::jmax (44, area.getHeight() - 210)));
+            const int tubesH = juce::jlimit (32, 120, juce::roundToInt ((float) area.getHeight() * 0.35f));
+            tubes.setBounds (area.removeFromTop (tubesH));
 
             auto row1 = area.removeFromTop (area.getHeight() / 2);
             const int c3 = row1.getWidth() / 3;

@@ -28,8 +28,8 @@ namespace cue
 
         void paint (juce::Graphics& g) override
         {
-            const auto b = getLocalBounds().toFloat().reduced (10.0f, 8.0f);
-            if (b.getWidth() < 70.0f || b.getHeight() < 30.0f)
+            const auto b = getLocalBounds().toFloat().reduced (6.0f, 3.0f);
+            if (b.getWidth() < 30.0f || b.getHeight() < 16.0f)
                 return;
 
             const auto cy = b.getCentreY();
@@ -154,7 +154,9 @@ namespace cue
 
         void layoutContent (juce::Rectangle<int> area) override
         {
-            viz.setBounds (area.removeFromTop (juce::jmax (34, area.getHeight() - 200)));
+            const int vizH = juce::jlimit (28, 100, juce::roundToInt ((float) area.getHeight() * 0.32f));
+            viz.setBounds (area.removeFromTop (vizH));
+
             auto row1 = area.removeFromTop (area.getHeight() / 2);
             const int c3 = row1.getWidth() / 3;
             placeKnob (rate,  row1.removeFromLeft (c3), 50);
@@ -188,7 +190,9 @@ namespace cue
 
         void layoutContent (juce::Rectangle<int> area) override
         {
-            viz.setBounds (area.removeFromTop (juce::jmax (34, area.getHeight() - 200)));
+            const int vizH = juce::jlimit (28, 100, juce::roundToInt ((float) area.getHeight() * 0.32f));
+            viz.setBounds (area.removeFromTop (vizH));
+
             auto row1 = area.removeFromTop (area.getHeight() / 2);
             const int c2 = row1.getWidth() / 2;
             placeKnob (rate,  row1.removeFromLeft (c2), 52);
@@ -221,7 +225,9 @@ namespace cue
 
         void layoutContent (juce::Rectangle<int> area) override
         {
-            viz.setBounds (area.removeFromTop (juce::jmax (34, area.getHeight() - 200)));
+            const int vizH = juce::jlimit (28, 100, juce::roundToInt ((float) area.getHeight() * 0.32f));
+            viz.setBounds (area.removeFromTop (vizH));
+
             auto row1 = area.removeFromTop (area.getHeight() / 2);
             const int c2 = row1.getWidth() / 2;
             placeKnob (rate,  row1.removeFromLeft (c2), 52);

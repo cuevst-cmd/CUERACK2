@@ -97,10 +97,12 @@ namespace cue
 
         void layoutContent (juce::Rectangle<int> area) override
         {
-            auto knobs = area.removeFromBottom (86);
+            const int knobAreaH = juce::jlimit (46, 86, juce::roundToInt ((float) area.getHeight() * 0.30f));
+            auto knobs = area.removeFromBottom (knobAreaH);
             const int c2 = knobs.getWidth() / 2;
-            placeKnob (inTrim,  knobs.removeFromLeft (c2), 50);
-            placeKnob (outTrim, knobs, 50);
+            const int knobSize = juce::jlimit (32, 50, knobAreaH - 16);
+            placeKnob (inTrim,  knobs.removeFromLeft (c2), knobSize);
+            placeKnob (outTrim, knobs, knobSize);
 
             metersRect = area;
 
@@ -112,15 +114,16 @@ namespace cue
 
         void paintContent (juce::Graphics& g, juce::Rectangle<int>) override
         {
-            if (metersRect.getWidth() < 120 || metersRect.getHeight() < 120)
+            if (metersRect.getWidth() < 40 || metersRect.getHeight() < 30)
                 return;
 
-            auto r = metersRect.reduced (2, 4);
+            auto r = metersRect.reduced (2, 2);
 
             // ---- peak bars (left half) -----------------------------------
-            auto barsArea = r.removeFromLeft (r.getWidth() / 2).reduced (4, 0);
-            auto scale = barsArea.removeFromRight (26);
-            const auto barW = juce::jmax (10, (barsArea.getWidth() - 10) / 2);
+            auto barsArea = r.removeFromLeft (r.getWidth() / 2).reduced (2, 0);
+            const bool showScale = (barsArea.getWidth() >= 36);
+            auto scale = showScale ? barsArea.removeFromRight (20) : juce::Rectangle<int>();
+            const auto barW = juce::jmax (4, (barsArea.getWidth() - 4) / 2);
 
             const auto dbToY = [&] (float db)
             {
@@ -156,38 +159,51 @@ namespace cue
             };
 
             auto zoneL = barsArea.removeFromLeft (barW);
-            barsArea.removeFromLeft (6);
+            barsArea.removeFromLeft (juce::jmin (4, barsArea.getWidth() - barW));
             auto zoneR = barsArea.removeFromLeft (barW);
             drawBar (zoneL, barL, holdL);
             drawBar (zoneR, barR, holdR);
 
-            g.setFont (monoFont (8.5f));
-            g.setColour (colours::creamDim);
-            for (auto db : { 0.0f, -6.0f, -12.0f, -24.0f, -48.0f })
-                g.drawText (juce::String ((int) db), scale.getX() + 2, (int) dbToY (db) - 5, 24, 10,
-                            juce::Justification::centredLeft, false);
-            g.drawText ("L", zoneL.getX(), metersRect.getBottom() - 14, barW, 12, juce::Justification::centred, false);
-            g.drawText ("R", zoneR.getX(), metersRect.getBottom() - 14, barW, 12, juce::Justification::centred, false);
+            if (showScale && metersRect.getHeight() > 80)
+            {
+                g.setFont (monoFont (7.5f));
+                g.setColour (colours::creamDim);
+                for (auto db : { 0.0f, -6.0f, -12.0f, -24.0f, -48.0f })
+                    g.drawText (juce::String ((int) db), scale.getX() + 1, (int) dbToY (db) - 4, 18, 8,
+                                juce::Justification::centredLeft, false);
+            }
+
+            if (metersRect.getHeight() > 60)
+            {
+                g.setFont (monoFont (8.0f));
+                g.setColour (colours::creamDim);
+                g.drawText ("L", zoneL.getX(), metersRect.getBottom() - 12, barW, 10, juce::Justification::centred, false);
+                g.drawText ("R", zoneR.getX(), metersRect.getBottom() - 12, barW, 10, juce::Justification::centred, false);
+            }
 
             // ---- loudness readouts (right half) ---------------------------
-            const auto right = r.reduced (4, 0);
+            const auto right = r.reduced (2, 0);
 
-            g.setFont (monoFont (8.0f));
+            g.setFont (monoFont (metersRect.getHeight() < 120 ? 7.0f : 8.0f));
             g.setColour (colours::creamDim);
             g.drawText ("LUFS", right.getX(), metersRect.getY(), 34, kHeaderH,
                         juce::Justification::centredLeft, false);
+
+            const int availableReadoutH = metersRect.getHeight() - kHeaderH - (metersRect.getHeight() > 140 ? 28 : 10);
+            const int dynamicRowPitch = juce::jlimit (13, 20, availableReadoutH / kNumRows);
+            const int rowTopOffset = juce::jmin (kRowTop, kHeaderH + 2);
 
             const auto readout = [&] (const juce::String& label, const juce::String& value,
                                       juce::Colour valueColour, int row)
             {
                 const juce::Rectangle<int> rowRect (right.getX(),
-                                                    metersRect.getY() + kRowTop + row * kRowPitch,
-                                                    right.getWidth(), kRowPitch - 2);
-                g.setFont (monoFont (9.5f));
+                                                    metersRect.getY() + rowTopOffset + row * dynamicRowPitch,
+                                                    right.getWidth(), dynamicRowPitch - 1);
+                g.setFont (monoFont (dynamicRowPitch > 16 ? 9.5f : 8.0f));
                 g.setColour (colours::creamDim);
                 g.drawText (label, rowRect.withWidth (kLabelW), juce::Justification::centredLeft, false);
 
-                g.setFont (monoFont (12.0f, true));
+                g.setFont (monoFont (dynamicRowPitch > 16 ? 12.0f : 10.0f, true));
                 g.setColour (valueColour);
                 g.drawText (value, rowRect.withTrimmedLeft (kLabelW),
                             juce::Justification::centredRight, false);
@@ -223,14 +239,14 @@ namespace cue
             readout ("TP",  value1dp (tp),           tpColour,       3);
 
             // ---- delivery ruler + correlation, anchored to the bottom ------
-            const juce::Rectangle<int> corrRect (right.getX(), metersRect.getBottom() - 26,
-                                                 right.getWidth() - 4, 12);
-            const juce::Rectangle<int> rulerRect (right.getX(), corrRect.getY() - 38,
-                                                  right.getWidth() - 4, 8);
+            const int corrH = juce::jlimit (8, 12, metersRect.getHeight() / 15);
+            const juce::Rectangle<int> corrRect (right.getX(), metersRect.getBottom() - corrH - 12,
+                                                 right.getWidth() - 2, corrH);
+            const juce::Rectangle<int> rulerRect (right.getX(), corrRect.getY() - 36,
+                                                  right.getWidth() - 2, 8);
 
-            // Draw the reference block only when it clears the last readout row.
-            const auto rowsBottom = metersRect.getY() + kRowTop + kNumRows * kRowPitch;
-            if (rulerRect.getY() - 8 > rowsBottom)
+            const auto rowsBottom = metersRect.getY() + rowTopOffset + kNumRows * dynamicRowPitch;
+            if (rulerRect.getY() - 6 > rowsBottom && metersRect.getHeight() > 180)
             {
                 drawDeliveryRuler (g, rulerRect);
                 drawTargetLegend (g, "APPLE",   kAppleTargetLufs,   colours::cueSky,
@@ -239,24 +255,27 @@ namespace cue
                                   rulerRect.getX(), rulerRect.getRight(), corrRect.getY() - 14);
             }
 
-            g.setColour (colours::slot);
-            g.fillRect (corrRect);
-            g.setColour (colours::line);
-            g.drawRect (corrRect, 1);
+            if (corrRect.getY() > rowsBottom && metersRect.getHeight() > 100)
+            {
+                g.setColour (colours::slot);
+                g.fillRect (corrRect);
+                g.setColour (colours::line);
+                g.drawRect (corrRect, 1);
 
-            const auto midX = (float) corrRect.getCentreX();
-            const auto cw   = (float) corrRect.getWidth() * 0.5f * juce::jlimit (-1.0f, 1.0f, meters.correlation);
-            g.setColour (meters.correlation >= 0.0f ? colours::cueTeal : colours::cueEmber);
-            if (cw >= 0.0f)
-                g.fillRect (midX, (float) corrRect.getY() + 1.5f, cw, (float) corrRect.getHeight() - 3.0f);
-            else
-                g.fillRect (midX + cw, (float) corrRect.getY() + 1.5f, -cw, (float) corrRect.getHeight() - 3.0f);
+                const auto midX = (float) corrRect.getCentreX();
+                const auto cw   = (float) corrRect.getWidth() * 0.5f * juce::jlimit (-1.0f, 1.0f, meters.correlation);
+                g.setColour (meters.correlation >= 0.0f ? colours::cueTeal : colours::cueEmber);
+                if (cw >= 0.0f)
+                    g.fillRect (midX, (float) corrRect.getY() + 1.0f, cw, (float) corrRect.getHeight() - 2.0f);
+                else
+                    g.fillRect (midX + cw, (float) corrRect.getY() + 1.0f, -cw, (float) corrRect.getHeight() - 2.0f);
 
-            g.setFont (monoFont (8.5f));
-            g.setColour (colours::creamDim);
-            g.drawText ("-1", corrRect.getX(), corrRect.getBottom() + 1, 18, 10, juce::Justification::left, false);
-            g.drawText ("CORR", corrRect, juce::Justification::centredTop, false);
-            g.drawText ("+1", corrRect.getRight() - 18, corrRect.getBottom() + 1, 18, 10, juce::Justification::right, false);
+                g.setFont (monoFont (7.5f));
+                g.setColour (colours::creamDim);
+                g.drawText ("-1", corrRect.getX(), corrRect.getBottom() + 1, 16, 9, juce::Justification::left, false);
+                g.drawText ("CORR", corrRect, juce::Justification::centredTop, false);
+                g.drawText ("+1", corrRect.getRight() - 16, corrRect.getBottom() + 1, 16, 9, juce::Justification::right, false);
+            }
         }
 
         // Horizontal -20..-10 LUFS scale carrying both platform targets and a
