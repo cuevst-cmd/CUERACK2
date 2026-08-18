@@ -10,17 +10,17 @@ namespace cue
     // ========================================================================
     // THE CUE ORB
     //
-    // A GPU-raymarched, blue-cyan smokey orb that is a live physical model
+    // A GPU-raymarched, orange-white smokey orb that is a live physical model
     // of the whole rack:
     //
-    //   EQ bands   -> ten faders aggregated into four spatial frequency ranges
+    //   EQ bands   -> four spatial deformation bands (MUD lobes ... AIR ripples)
     //   Compressor -> squashes deformation dynamic range; slow attack lets
     //                 transient bulges escape; Thrust calms the low lobes
     //   Limiter    -> hard ceiling shell that flat-tops spikes
     //   Reverb     -> atmosphere: smoke density + glow halo
     //   Delay      -> ghost echoes of the orb's own past shape
     //   Crusher    -> terraces the surface + stutters its motion clock
-    //   Imager     -> cyan/violet chromatic split of the shading
+    //   Imager     -> warm/cool chromatic split of the shading
     //   Master     -> size (in trim) and exposure (out trim)
     //
     // The resting shape is therefore a visual fingerprint of the preset.
@@ -37,7 +37,6 @@ namespace cue
         ~VisualizerOrb() override;
 
         void setLevel (float newLevel);          // audio-thread safe, 0..1
-        void setBackgroundColour (juce::Colour backdrop);
 
         void paint (juce::Graphics&) override;   // software fallback only
 
@@ -75,7 +74,6 @@ namespace cue
         float rippleStrength[numModules] {};
 
         std::atomic<float> targetLevel { 0.0f };
-        std::atomic<juce::uint32> backgroundArgb { 0xff09101f };
         float level = 0.0f;
         float animTime = 0.0f;
         double lastFrameMs = 0.0;

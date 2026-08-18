@@ -25,10 +25,9 @@ static const char* kFragmentShader = R"(
     uniform float uTime;
     uniform float uLevel;
     uniform float uAspect;
-    uniform vec4 uBackground;
     uniform vec4 uEQ;      // band gains -1..1 (MUD, BOXY, BITE, AIR)
     uniform vec4 uEQF;     // band freq positions 0..1
-    uniform vec4 uComp;    // squash, attackSlow, thrust, optoMode
+    uniform vec4 uComp;    // squash, attackSlow, thrust, oldMode
     uniform vec4 uLim;     // drive, ceilingAmt, release, -
     uniform vec4 uVerb;    // mix, size, decay, damp
     uniform vec4 uDly;     // mix, time, feedback, pingpong
@@ -45,7 +44,7 @@ static const char* kFragmentShader = R"(
     uniform vec4 uLife;    // heaviness, agitation, -, -
     uniform vec4 uGhostA;  // delay ghost offset xyz + alpha
     uniform vec4 uGhostB;
-    uniform float uPalette; // 0 = CUE primary blue, 1 = HALFTIME ice blue
+    uniform float uPalette; // 0 = CUE warm, 1 = HALFTIME ice blue
 
     mat3 rotY (float a)
     {
@@ -116,7 +115,7 @@ static const char* kFragmentShader = R"(
         d += uOn1.y * uComp.y * 0.09 * pulse * (0.15 + 0.85 * uLevel) * sin (dot (n, dC) * 3.0 + t);
 
         // ...then the squash compresses the deformation's dynamic range
-        float knee = mix (6.0, 2.5, uComp.w);          // optical mode = softer
+        float knee = mix (6.0, 2.5, uComp.w);          // OLD (feedback) = softer
         d = d / (1.0 + uOn1.y * uComp.x * knee * abs (d));
 
         // LIMITER: hard ceiling shell flat-tops whatever pokes through
@@ -163,14 +162,14 @@ static const char* kFragmentShader = R"(
             if (t > 4.0) break;
         }
 
-        // Cool primary CUE palette, sliding to frozen ice blue when HALFTIME runs.
-        vec3 primary = mix (vec3 (0.263, 0.529, 1.000), vec3 (0.360, 0.650, 1.000), uPalette);
-        vec3 deep    = mix (vec3 (0.025, 0.105, 0.340), vec3 (0.080, 0.260, 0.560), uPalette);
-        vec3 cyan    = mix (vec3 (0.080, 0.790, 0.980), vec3 (0.620, 0.880, 1.000), uPalette);
-        vec3 white   = mix (vec3 (0.900, 0.960, 1.000), vec3 (0.960, 0.990, 1.000), uPalette);
-        vec3 aqua    = vec3 (0.100, 0.800, 0.720);   // reverb atmosphere
-        vec3 violet  = vec3 (0.500, 0.390, 0.960);   // delay echoes
-        vec3 bg      = uBackground.rgb;
+        // warm CUE palette, sliding to frozen ice blue when HALFTIME runs
+        vec3 orange = mix (vec3 (0.886, 0.345, 0.169), vec3 (0.400, 0.660, 0.880), uPalette);
+        vec3 deep   = mix (vec3 (0.620, 0.205, 0.098), vec3 (0.160, 0.360, 0.580), uPalette);
+        vec3 peach  = mix (vec3 (0.955, 0.700, 0.560), vec3 (0.720, 0.860, 0.950), uPalette);
+        vec3 white  = mix (vec3 (0.995, 0.940, 0.880), vec3 (0.920, 0.970, 1.000), uPalette);
+        vec3 teal   = vec3 (0.440, 0.760, 0.660);   // reverb atmosphere
+        vec3 violet = vec3 (0.610, 0.530, 0.870);   // delay echoes
+        vec3 bg     = vec3 (0.199, 0.180, 0.150);
 
         vec3 col = bg;
 
@@ -190,8 +189,8 @@ static const char* kFragmentShader = R"(
             float smoke = 0.5 + 0.5 * fbm (q * 2.0 + vec3 (0.0, -uTime * 0.16, 0.0));
             smoke = mix (smoke, 0.5 + 0.5 * fbm (q * 1.4), uVerb.w * uOn1.w * 0.6);
 
-            // Vertical cyan->primary blend; smoke pulls it toward cool white.
-            vec3 base = mix (cyan, primary, clamp (0.42 + 1.1 * p.y, 0.0, 1.0));
+            // vertical orange->peach gradient (logo), smoke pulls it whiter
+            vec3 base = mix (peach, orange, clamp (0.42 + 1.1 * p.y, 0.0, 1.0));
             base = mix (base, deep,  0.35 * clamp (-p.y * 1.6, 0.0, 1.0));
             base = mix (base, white, smoke * (0.14 + 0.16 * uLevel + 0.12 * uVerb.x * uOn1.w));
 
@@ -202,11 +201,10 @@ static const char* kFragmentShader = R"(
             col += white * 0.30 * pow (key, 9.0);                     // hot spot
             col += white * fres * (0.22 + 0.30 * uVerb.x * uOn1.w + 0.20 * uLevel);   // rim glow
 
-            // STEREO IMAGER: cyan/violet lateral split of the shading
+            // STEREO IMAGER: warm/cool lateral split of the shading
             float w = (uImg.x - 1.0) * uOn2.z;
             float split = nrm.x * w;
-            col += cyan   * max ( split, 0.0) * 0.22;
-            col += violet * max (-split, 0.0) * 0.22;
+            col += vec3 (0.10, 0.015, -0.045) * split * 2.2;
 
             // DELAY: echo shells of the orb's past shape, etched as rings
             for (int k = 1; k <= 2; ++k)
@@ -219,9 +217,9 @@ static const char* kFragmentShader = R"(
         }
         else
         {
-            // Primary-blue halo, breathing with the audio
+            // warm halo, breathing with the audio
             float glow = 1.0 / (1.0 + minD * minD * 260.0);
-            col += primary * glow * (0.18 + 0.55 * uLevel);
+            col += orange * glow * (0.18 + 0.55 * uLevel);
             col += white * glow * glow * 0.12;
 
             // REVERB builds the atmosphere: teal fog drifting around the orb.
@@ -232,7 +230,7 @@ static const char* kFragmentShader = R"(
                 float fogN = 0.5 + 0.5 * fbm (vec3 (uv * 2.3, 0.7)
                                               + vec3 (0.0, -uTime * 0.06, uTime * 0.04));
                 float reach = 1.0 / (1.0 + minD * minD * (34.0 - 26.0 * uVerb.y));
-                col += aqua  * fogN * reach * verbAmt * (0.40 + 0.40 * uVerb.z);
+                col += teal  * fogN * reach * verbAmt * (0.40 + 0.40 * uVerb.z);
                 col += white * fogN * reach * verbAmt * 0.10;
             }
 
@@ -251,18 +249,9 @@ static const char* kFragmentShader = R"(
             col += violet * exp (-abs (perpB - uRadius * 0.92) * 26.0) * uGhostB.w * 0.7;
         }
 
-        // OUTPUT trim = exposure. Keep the editor backdrop exact outside the
-        // effect so the orb follows both dark and light themes.
-        float exposure = 0.72 + 0.55 * uMaster.y;
-        if (hitT > 0.0)
-        {
-            col = pow (col * exposure, vec3 (0.92));
-        }
-        else
-        {
-            vec3 effect = max (col - bg, vec3 (0.0));
-            col = bg + pow (effect * exposure, vec3 (0.92));
-        }
+        // OUTPUT trim = exposure
+        col *= 0.72 + 0.55 * uMaster.y;
+        col = pow (col, vec3 (0.92));
 
         gl_FragColor = vec4 (col, 1.0);
     }
@@ -310,17 +299,13 @@ void VisualizerOrb::setLevel (float newLevel)
     targetLevel.store (juce::jlimit (0.0f, 1.0f, newLevel));
 }
 
-void VisualizerOrb::setBackgroundColour (juce::Colour backdrop)
-{
-    backgroundArgb.store (backdrop.getARGB(), std::memory_order_relaxed);
-    context.triggerRepaint();
-}
-
 //==============================================================================
 void VisualizerOrb::cacheParameterPointers()
 {
     static const char* ids[] = {
-        pid::eqOn,
+        pid::eqOn, pid::eqB1Freq, pid::eqB1Gain, pid::eqB2Freq, pid::eqB2Gain,
+        pid::eqB3Freq, pid::eqB3Gain, pid::eqB4Freq, pid::eqB4Gain,
+        pid::eqLfShelf, pid::eqHfShelf,
         pid::compOn, pid::compThresh, pid::compRatio, pid::compAttack, pid::compRelease,
         pid::compKnee, pid::compThrust, pid::compType, pid::compMakeup, pid::compMix,
         pid::limOn, pid::limGain, pid::limCeiling, pid::limRelease,
@@ -334,16 +319,6 @@ void VisualizerOrb::cacheParameterPointers()
         pid::masterIn, pid::masterOut };
 
     for (auto* id : ids)
-    {
-        if (auto* raw = apvts.getRawParameterValue (id))
-        {
-            params[id] = raw;
-            apvts.addParameterListener (id, this);
-            listenedIDs.add (id);
-        }
-    }
-
-    for (const auto* id : graphic_eq::gainParameterIds)
     {
         if (auto* raw = apvts.getRawParameterValue (id))
         {
@@ -426,7 +401,7 @@ void VisualizerOrb::renderOpenGL()
     glViewport (0, 0, juce::roundToInt (scale * (float) getWidth()),
                       juce::roundToInt (scale * (float) getHeight()));
 
-    juce::OpenGLHelpers::clear (juce::Colour { backgroundArgb.load (std::memory_order_relaxed) });
+    juce::OpenGLHelpers::clear (colours::panel.interpolatedWith (colours::cueWhite, 0.07f));
 
     if (! shaderOk || shader == nullptr)
         return;
@@ -474,28 +449,16 @@ void VisualizerOrb::renderOpenGL()
     // --- fingerprint: normalize every parameter --------------------------
     auto n01 = [] (float v, float lo, float hi) { return juce::jlimit (0.0f, 1.0f, (v - lo) / (hi - lo)); };
 
-    const auto graphicGain = [this] (int band)
-    {
-        return raw (graphic_eq::gainParameterIds[(size_t) band]) / 12.0f;
-    };
-    const auto eq1 = (graphicGain (0) + graphicGain (1) + graphicGain (2)) / 3.0f;
-    const auto eq2 = (graphicGain (3) + graphicGain (4)) / 2.0f;
-    const auto eq3 = (graphicGain (5) + graphicGain (6) + graphicGain (7)) / 3.0f;
-    const auto eq4 = (graphicGain (8) + graphicGain (9)) / 2.0f;
-    const auto eqFrequencyNorm = [] (float hz)
-    {
-        return std::log (juce::jlimit (20.0f, 20000.0f, hz) / 20.0f) / std::log (1000.0f);
-    };
-    const auto ef1 = eqFrequencyNorm (63.0f);
-    const auto ef2 = eqFrequencyNorm (354.0f);
-    const auto ef3 = eqFrequencyNorm (2000.0f);
-    const auto ef4 = eqFrequencyNorm (11314.0f);
+    const auto eq1 = raw (pid::eqB1Gain) / 12.0f, eq2 = raw (pid::eqB2Gain) / 12.0f;
+    const auto eq3 = raw (pid::eqB3Gain) / 12.0f, eq4 = raw (pid::eqB4Gain) / 12.0f;
+    const auto ef1 = raw (pid::eqB1Freq) / 6.0f,  ef2 = raw (pid::eqB2Freq) / 6.0f;
+    const auto ef3 = raw (pid::eqB3Freq) / 6.0f,  ef4 = raw (pid::eqB4Freq) / 6.0f;
 
     const auto compSquash = 0.5f * n01 (raw (pid::compRatio), 0.0f, 5.0f)
                           + 0.5f * n01 (-raw (pid::compThresh), -10.0f, 40.0f);
     const auto compAtk    = raw (pid::compAttack) / 6.0f;
     const auto thrust     = raw (pid::compThrust) / 2.0f;
-    const auto optoMode   = raw (pid::compType);
+    const auto oldMode    = raw (pid::compType);
 
     const auto limDrive   = n01 (raw (pid::limGain), 0.0f, 24.0f);
     const auto limCeil    = juce::jlimit (0.0f, 1.0f, 0.45f * limDrive + 0.75f * n01 (-raw (pid::limCeiling), 0.0f, 20.0f));
@@ -559,9 +522,6 @@ void VisualizerOrb::renderOpenGL()
     set1 ("uTime", animTime);
     set1 ("uLevel", level);
     set1 ("uAspect", (float) getWidth() / juce::jmax (1.0f, (float) getHeight()));
-    const auto backdrop = juce::Colour { backgroundArgb.load (std::memory_order_relaxed) };
-    set4 ("uBackground", backdrop.getFloatRed(), backdrop.getFloatGreen(),
-                           backdrop.getFloatBlue(), backdrop.getFloatAlpha());
     set1 ("uSpin", spin);
     set1 ("uRadius", orbRadius);
     set4 ("uCenter", cx, cy, 0.0f, 0.0f);
@@ -572,7 +532,7 @@ void VisualizerOrb::renderOpenGL()
 
     set4 ("uEQ",  eq1, eq2, eq3, eq4);
     set4 ("uEQF", ef1, ef2, ef3, ef4);
-    set4 ("uComp", compSquash, compAtk, thrust, optoMode);
+    set4 ("uComp", compSquash, compAtk, thrust, oldMode);
     set4 ("uLim",  limDrive, limCeil, limRel, 0.0f);
     set4 ("uVerb", raw (pid::revMix) / 100.0f, raw (pid::revSize) / 100.0f,
                    n01 (raw (pid::revDecay), 0.1f, 15.0f), raw (pid::revDamp) / 100.0f);
@@ -616,15 +576,12 @@ void VisualizerOrb::paint (juce::Graphics& g)
     if (r < 4.0f)
         return;
 
-    g.fillAll (juce::Colour { backgroundArgb.load (std::memory_order_relaxed) });
+    g.fillAll (colours::panel.interpolatedWith (colours::cueWhite, 0.07f));
 
-    const auto orb = juce::Rectangle<float> (c.x - r, c.y - r, r * 2.0f, r * 2.0f);
-
-    g.setColour (colours::cueBlue);
-    g.fillEllipse (orb);
-
-    g.setColour (colours::cueCyan.withAlpha (0.82f));
-    g.drawEllipse (orb.reduced (1.0f), juce::jmax (1.0f, r * 0.035f));
+    juce::ColourGradient grad (juce::Colour (0xffe2532e), c.x - r * 0.4f, c.y - r * 0.6f,
+                               juce::Colour (0xffefa98c), c.x + r * 0.7f, c.y + r * 0.9f, true);
+    g.setGradientFill (grad);
+    g.fillEllipse (c.x - r, c.y - r, r * 2.0f, r * 2.0f);
 }
 
 } // namespace cue

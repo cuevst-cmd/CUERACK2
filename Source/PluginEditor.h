@@ -2,15 +2,30 @@
 
 #include "PluginProcessor.h"
 #include "UI/CueLookAndFeel.h"
-#include "UI/RackPresetManager.h"
-#include <juce_gui_extra/juce_gui_extra.h>
-#include <memory>
-#include <unordered_set>
-#include <vector>
+#include "UI/RackToolbar.h"
+#include "UI/UpdateChecker.h"
+#include "UI/Modules/EQPanel.h"
+#include "UI/Modules/CompressorPanel.h"
+#include "UI/Modules/LimiterPanel.h"
+#include "UI/Modules/MasterPanel.h"
+#include "UI/Modules/OrbPanel.h"
+#include "UI/Modules/DelayPanel.h"
+#include "UI/Modules/ReverbPanel.h"
+#include "UI/Modules/CrusherPanel.h"
+#include "UI/Modules/ImagerPanel.h"
+#include "UI/Modules/ModulationPanels.h"
+#include "UI/Modules/HalftimePanel.h"
+#include "UI/Modules/AmpPanel.h"
 
 //==============================================================================
-// Native JUCE 8 Editor with Embedded Web View Component & Realtime Telemetry
-//==============================================================================
+// Dynamic rack editor:
+//  - free-form resize; panels re-flow into a weighted two-row grid
+//  - drag any panel by its header to reorder (live animated preview)
+//  - remove panels with the header "x" (module powers off); unused panels
+//    live in the bottom toolbar as animated chips — click to restore
+//  - whole racks (params + arrangement) can be saved to disk from the
+//    toolbar and loaded/deleted from its RACKS section
+//  - panel order + hidden set persist inside the plugin state
 class CueRackAudioProcessorEditor final : public juce::AudioProcessorEditor,
                                           private juce::Timer
 {
@@ -21,49 +36,75 @@ public:
     //==============================================================================
     void paint (juce::Graphics&) override;
     void resized() override;
-    void timerCallback() override;
 
 private:
-    void connectWebParameterAttachments();
-    void publishParameterState();
-    void publishRackState();
-    void publishPresetList();
+    void timerCallback() override;   // feeds the ORB with the output level
 
+    //==============================================================================
+    struct RackItem
+    {
+        juce::String id;
+        cue::ModulePanel* panel;
+        float weight;
+        const char* powerParam;      // nullptr = visual-only module
+        bool defaultHidden;          // starts life in the toolbar
+    };
+
+    RackItem* itemFor (const juce::String& id);
+    void wirePanel (RackItem&);
+
+    void loadArrangement();
+    void saveArrangement();
+    void syncToolbar();
+
+    void rebuildTargets();                       // window bounds -> slot rects
+    void applyLayout (bool animate);
+    void removePanel (const juce::String& id);
+    void restorePanel (const juce::String& id);
+    void updateDragPreview (juce::Point<int> desiredTopLeft, cue::ModulePanel&);
+
+    static juce::File racksDirectory();
+    void saveRack();
+    void loadRackFile (const juce::File&);
+    void deleteRackFile (const juce::File&);
+
+    void checkForUpdates();
+    void showUpdateResult (const cue::UpdateChecker::Result&);
+
+    void applyThemeToUi();     // re-skin everything after a theme swap
+    void toggleTheme();
+
+    //==============================================================================
     CueRackAudioProcessor& processorRef;
     cue::CueLookAndFeel lookAndFeel;
-    cue::RackPresetManager presetManager;
 
-    // Compressor controls use JUCE's native web-control relays.  The HTML
-    // control is responsible only for interaction/rendering; APVTS ownership,
-    // gestures, automation and host notification remain native.
-    juce::WebSliderRelay compThresholdRelay { "compThresh" };
-    juce::WebSliderRelay compRatioRelay     { "compRatio" };
-    juce::WebSliderRelay compReleaseRelay   { "compRelease" };
-    juce::WebSliderRelay compMakeupRelay    { "compGain" };
-    juce::WebSliderRelay compMixRelay       { "compMix" };
-    juce::WebSliderRelay compGainReductionRelay { "compGainReductionMeter" };
-    juce::WebToggleButtonRelay compPowerRelay { "compPower" };
+    cue::EQPanel         eq;
+    cue::CompressorPanel comp;
+    cue::LimiterPanel    limiter;
+    cue::OrbPanel        cueOrb;
+    cue::MasterPanel     master;
+    cue::DelayPanel      delay;
+    cue::ReverbPanel     reverb;
+    cue::CrusherPanel    crusher;
+    cue::ImagerPanel     imager;
+    cue::ChorusPanel     chorusPanel;
+    cue::FlangerPanel    flangerPanel;
+    cue::FlangusPanel    flangusPanel;
+    cue::HalftimePanel   halftimePanel;
+    cue::AmpPanel        ampPanel;
 
-    // JUCE 8 Native Web View Component
-    juce::WebBrowserComponent webBrowser;
+    cue::RackToolbar toolbar;
 
-    std::unique_ptr<juce::WebSliderParameterAttachment> compThresholdAttachment;
-    std::unique_ptr<juce::WebSliderParameterAttachment> compRatioAttachment;
-    std::unique_ptr<juce::WebSliderParameterAttachment> compReleaseAttachment;
-    std::unique_ptr<juce::WebSliderParameterAttachment> compMakeupAttachment;
-    std::unique_ptr<juce::WebSliderParameterAttachment> compMixAttachment;
-    std::unique_ptr<juce::WebToggleButtonParameterAttachment> compPowerAttachment;
+    juce::TextButton updateButton { "v" CUERACK_VERSION };
+    juce::TextButton themeButton { "DARK" };
+    cue::UpdateChecker updateChecker;
 
-    // Polled only from the message-thread timer. This keeps host/APVTS changes
-    // visible in the web UI without putting callbacks or work on the audio thread.
-    std::vector<juce::RangedAudioParameter*> webParameters;
-    std::vector<float> lastPublishedParameterValues;
-    std::unordered_set<juce::RangedAudioParameter*> activeWebParameterGestures;
-    bool webUiReady = false;
-    bool forceFullParameterSync = true;
-    bool forceFullRackSync = true;
-    bool hasPublishedRackState = false;
-    juce::uint32 lastPublishedRackStateRevision = 0;
+    std::vector<RackItem> items;
+    juce::StringArray order, hidden;             // visible order + removed set
+    std::map<juce::String, juce::Rectangle<int>> targets;
+
+    cue::ModulePanel* draggedPanel = nullptr;
+    juce::ComponentAnimator animator;
 
     JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR (CueRackAudioProcessorEditor)
 };

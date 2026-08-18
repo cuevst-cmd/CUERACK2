@@ -9,10 +9,6 @@ namespace
 
     constexpr int legacyAudioModuleCount = 12;
 
-    constexpr const char* webCardIds[] { "eq", "comp", "limiter", "delay", "amp", "drive",
-                                          "reverb", "imager", "crusher", "halftime",
-                                          "modulation", "master" };
-
     // Matches the editor's initial visible order followed by its parked modules.
     constexpr int defaultRackRanks[] { 0, 1, 8, 9, 4, 11, 12, 13, 3, 6, 7, 2, 5, 10 };
 
@@ -32,26 +28,6 @@ namespace
             completeOrder.addIfNotAlreadyThere (knownId);
 
         return completeOrder;
-    }
-
-    bool isCompleteWebLayout (const juce::StringArray& visibleCards,
-                              const juce::StringArray& hiddenCards)
-    {
-        if (visibleCards.size() + hiddenCards.size() != (int) std::size (webCardIds)
-            || visibleCards.isEmpty()
-            || visibleCards[visibleCards.size() - 1] != "master"
-            || hiddenCards.contains ("master"))
-            return false;
-
-        for (const auto* knownId : webCardIds)
-        {
-            const auto occurrences = (visibleCards.contains (knownId) ? 1 : 0)
-                                   + (hiddenCards.contains (knownId) ? 1 : 0);
-            if (occurrences != 1)
-                return false;
-        }
-
-        return true;
     }
 
     bool containsRequiredAudioModulesOnce (const juce::StringArray& order)
@@ -135,58 +111,6 @@ void CueRackAudioProcessor::setRackOrderFromUi (const juce::StringArray& uiOrder
     packedRackOrder.store (packAudioOrder (completeOrder), std::memory_order_release);
 }
 
-void CueRackAudioProcessor::setWebRackLayoutFromUi (const juce::StringArray& dspOrder,
-                                                     const juce::StringArray& visibleCards,
-                                                     const juce::StringArray& hiddenCards)
-{
-    if (! isCompleteWebLayout (visibleCards, hiddenCards))
-        return;
-
-    const auto completeDspOrder = makeCompleteAudioOrder (dspOrder);
-    setRackOrderFromUi (completeDspOrder);
-    webRackControlsActive.store (true, std::memory_order_release);
-
-    auto& state = apvts.state;
-    const auto dspOrderValue = completeDspOrder.joinIntoString (",");
-    const auto visibleValue = visibleCards.joinIntoString (",");
-    const auto hiddenValue = hiddenCards.joinIntoString (",");
-
-    const auto changed = state.getProperty ("webDspOrder").toString() != dspOrderValue
-                      || state.getProperty ("webUiOrder").toString() != visibleValue
-                      || state.getProperty ("webUiHidden").toString() != hiddenValue
-                      || (int) state.getProperty ("webUiLayoutVersion", 0) != 1;
-
-    if (! changed)
-        return;
-
-    state.setProperty ("webDspOrder", dspOrderValue, nullptr);
-    state.setProperty ("webUiOrder", visibleValue, nullptr);
-    state.setProperty ("webUiHidden", hiddenValue, nullptr);
-    state.setProperty ("webUiLayoutVersion", 1, nullptr);
-
-    stateRevision.fetch_add (1, std::memory_order_release);
-    updateHostDisplay (ChangeDetails().withNonParameterStateChanged (true));
-}
-
-void CueRackAudioProcessor::setWebEqRangeFromUi (int rangeDb)
-{
-    const auto safeRange = rangeDb == 6 ? 6 : 12;
-    auto& state = apvts.state;
-    if ((int) state.getProperty ("webEqRange", 12) == safeRange)
-        return;
-
-    state.setProperty ("webEqRange", safeRange, nullptr);
-    stateRevision.fetch_add (1, std::memory_order_release);
-    updateHostDisplay (ChangeDetails().withNonParameterStateChanged (true));
-}
-
-void CueRackAudioProcessor::synchronizeStateAfterUiLoad()
-{
-    restoreRackOrderFromState();
-    stateRevision.fetch_add (1, std::memory_order_release);
-    updateHostDisplay (ChangeDetails().withNonParameterStateChanged (true));
-}
-
 void CueRackAudioProcessor::setDefaultRackOrder() noexcept
 {
     static_assert ((int) (sizeof (defaultRackRanks) / sizeof (defaultRackRanks[0])) == numAudioModules);
@@ -200,19 +124,18 @@ void CueRackAudioProcessor::setDefaultRackOrder() noexcept
 
 void CueRackAudioProcessor::restoreRackOrderFromState()
 {
-    webRackControlsActive.store (
-        (int) apvts.state.getProperty ("webUiLayoutVersion", 0) == 1,
-        std::memory_order_release);
-
+    // The native rack persists its arrangement as uiOrder + uiHidden. Sessions
+    // saved by the retired web UI are still honoured: webDspOrder holds the same
+    // module ids, so it is read as a fallback before defaulting.
     juce::StringArray saved;
-    saved.addTokens (apvts.state.getProperty ("webDspOrder", juce::String()).toString(), ",", {});
+    saved.addTokens (apvts.state.getProperty ("uiOrder", juce::String()).toString(), ",", {});
+    saved.addTokens (apvts.state.getProperty ("uiHidden", juce::String()).toString(), ",", {});
     saved.removeEmptyStrings();
 
     if (! containsRequiredAudioModulesOnce (saved))
     {
         saved.clear();
-        saved.addTokens (apvts.state.getProperty ("uiOrder", juce::String()).toString(), ",", {});
-        saved.addTokens (apvts.state.getProperty ("uiHidden", juce::String()).toString(), ",", {});
+        saved.addTokens (apvts.state.getProperty ("webDspOrder", juce::String()).toString(), ",", {});
         saved.removeEmptyStrings();
     }
 
@@ -364,8 +287,7 @@ void CueRackAudioProcessor::processModule (Module module, juce::AudioBuffer<floa
             break;
 
         case Module::chorus:
-            if (! webRackControlsActive.load (std::memory_order_relaxed)
-                && pv (chOn) > 0.5f)
+            if (pv (chOn) > 0.5f)
             {
                 chorusFx.setParams (pv (chRate) * (1.0f + 0.5f * motion),
                                     juce::jlimit (0.0f, 1.0f, pv (chDepth) * 0.01f + 0.35f * motion),
@@ -376,8 +298,7 @@ void CueRackAudioProcessor::processModule (Module module, juce::AudioBuffer<floa
             break;
 
         case Module::flanger:
-            if (! webRackControlsActive.load (std::memory_order_relaxed)
-                && pv (flOn) > 0.5f)
+            if (pv (flOn) > 0.5f)
             {
                 flangerFx.setParams (pv (flRate) * (1.0f + 0.5f * motion),
                                      juce::jlimit (0.0f, 1.0f, pv (flDepth) * 0.01f + 0.30f * motion),
@@ -388,8 +309,7 @@ void CueRackAudioProcessor::processModule (Module module, juce::AudioBuffer<floa
             break;
 
         case Module::flangus:
-            if (! webRackControlsActive.load (std::memory_order_relaxed)
-                && pv (fgOn) > 0.5f)
+            if (pv (fgOn) > 0.5f)
             {
                 flangusFx.setParams (pv (fgRate) * (1.0f + 0.5f * motion),
                                      juce::jlimit (0.0f, 1.0f, pv (fgDepth) * 0.01f + 0.30f * motion),

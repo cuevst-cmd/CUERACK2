@@ -50,8 +50,6 @@ endif()
 if(EXISTS "${CUERACK_JUCE_PATH}/CMakeLists.txt")
     message(STATUS "CUERACK: using local JUCE at ${CUERACK_JUCE_PATH}")
     add_subdirectory("${CUERACK_JUCE_PATH}" juce-build)
-    set(CUERACK_JUCE_FRONTEND_DIR
-        "${CUERACK_JUCE_PATH}/modules/juce_gui_extra/native/javascript")
 else()
     message(STATUS "CUERACK: no local JUCE at '${CUERACK_JUCE_PATH}' — "
                    "fetching JUCE ${CUERACK_JUCE_VERSION} via FetchContent.")
@@ -61,13 +59,6 @@ else()
         GIT_TAG        "${CUERACK_JUCE_VERSION}"
         GIT_SHALLOW    TRUE)
     FetchContent_MakeAvailable(juce)
-    set(CUERACK_JUCE_FRONTEND_DIR
-        "${juce_SOURCE_DIR}/modules/juce_gui_extra/native/javascript")
-endif()
-
-if(NOT EXISTS "${CUERACK_JUCE_FRONTEND_DIR}/index.js"
-   OR NOT EXISTS "${CUERACK_JUCE_FRONTEND_DIR}/check_native_interop.js")
-    message(FATAL_ERROR "JUCE web frontend sources were not found at ${CUERACK_JUCE_FRONTEND_DIR}")
 endif()
 
 # ------------------------------------------------------------------
@@ -101,8 +92,6 @@ juce_add_plugin(CUERACK
     NEEDS_MIDI_INPUT FALSE
     NEEDS_MIDI_OUTPUT FALSE
     IS_MIDI_EFFECT FALSE
-    NEEDS_WEB_BROWSER TRUE
-    NEEDS_WEBVIEW2 TRUE
     EDITOR_WANTS_KEYBOARD_FOCUS FALSE
     COPY_PLUGIN_AFTER_BUILD ${CUERACK_COPY_AFTER_BUILD}
     FORMATS ${CUERACK_FORMATS}
@@ -115,22 +104,13 @@ target_sources(CUERACK
         Source/UI/CueLookAndFeel.cpp
         Source/UI/ModulePanel.cpp
         Source/UI/RackToolbar.cpp
-        Source/UI/RackPresetManager.cpp
         Source/UI/UpdateChecker.cpp
         Source/UI/VisualizerOrb.cpp)
 
 juce_add_binary_data(CueRackBinaryAssets
     NAMESPACE CueRackBinaryData
     SOURCES
-        Source/Assets/cue_logo.svg
-        web_ui/index.html
-        web_ui/style.css
-        web_ui/app.js
-        web_ui/sortable.min.js
-        web_ui/fonts/ArchivoVariable.ttf
-        web_ui/fonts/ArchivoOFL.txt
-        "${CUERACK_JUCE_FRONTEND_DIR}/index.js"
-        "${CUERACK_JUCE_FRONTEND_DIR}/check_native_interop.js")
+        Source/Assets/cue_logo.svg)
 
 target_include_directories(CUERACK PRIVATE Source)
 
@@ -142,8 +122,7 @@ target_include_directories(CUERACK PRIVATE Source)
 # ------------------------------------------------------------------
 target_compile_definitions(CUERACK
     PUBLIC
-        JUCE_WEB_BROWSER=1
-        $<$<PLATFORM_ID:Windows>:JUCE_USE_WIN_WEBVIEW2_WITH_STATIC_LINKING=1>
+        JUCE_WEB_BROWSER=0
         JUCE_USE_CURL=0
         JUCE_VST3_CAN_REPLACE_VST2=0
         CUERACK_VERSION="${PROJECT_VERSION}"
@@ -179,6 +158,22 @@ if(CUERACK_BUILD_DSP_TESTS)
             juce::juce_recommended_config_flags
             juce::juce_recommended_warning_flags)
     add_test(NAME CUERACK_DynamicsTests COMMAND CUERACK_DynamicsTests)
+
+    # BS.1770 / EBU Tech 3341 verification for the master meter. A 1 kHz sine
+    # at -23 dBFS must read -23.0 LUFS; any error in the K-weighting
+    # coefficients or the channel summing shows up as a direct offset.
+    juce_add_console_app(CUERACK_MeterTests PRODUCT_NAME "CUE RACK Meter Tests")
+    target_sources(CUERACK_MeterTests PRIVATE Source/DSP/tests/MeterTests.cpp)
+    target_include_directories(CUERACK_MeterTests PRIVATE Source)
+    target_compile_definitions(CUERACK_MeterTests PRIVATE JUCE_USE_CURL=0)
+    target_link_libraries(CUERACK_MeterTests
+        PRIVATE
+            juce::juce_audio_basics
+            juce::juce_dsp
+        PUBLIC
+            juce::juce_recommended_config_flags
+            juce::juce_recommended_warning_flags)
+    add_test(NAME CUERACK_MeterTests COMMAND CUERACK_MeterTests)
 endif()
 
 # JUCE's VST3 helper writes moduleinfo.json after the bundle's initial ad-hoc

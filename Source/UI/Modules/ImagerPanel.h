@@ -55,7 +55,7 @@ namespace cue
             const auto sx = juce::jmin (radius, dispSide * radius * 2.4f);
             const auto sy = juce::jmin (radius, dispMid  * radius * 1.6f);
 
-            g.setColour (colours::cueCyan.withAlpha (0.8f));
+            g.setColour (colours::cueSky.withAlpha (0.8f));
             juce::Random rng (seed);
             for (int i = 0; i < 56; ++i)
             {
@@ -70,7 +70,7 @@ namespace cue
             // faint envelope ellipse
             if (sx > 2.0f || sy > 2.0f)
             {
-                g.setColour (colours::cueCyan.withAlpha (0.4f));
+                g.setColour (colours::cueSky.withAlpha (0.4f));
                 g.drawEllipse (centre.x - juce::jmax (2.0f, sx), centre.y - juce::jmax (2.0f, sy),
                                juce::jmax (2.0f, sx) * 2.0f, juce::jmax (2.0f, sy) * 2.0f, 1.0f);
             }
@@ -79,9 +79,6 @@ namespace cue
     private:
         void timerCallback() override
         {
-            if (! isShowing())
-                return;
-
             const auto lv = levelSource != nullptr ? levelSource() : juce::Point<float>();
             dispMid  += (juce::jlimit (0.0f, 1.0f, lv.x) - dispMid)  * 0.35f;
             dispSide += (juce::jlimit (0.0f, 1.0f, lv.y) - dispSide) * 0.35f;
@@ -102,7 +99,7 @@ namespace cue
     {
     public:
         explicit ImagerPanel (juce::AudioProcessorValueTreeState& s)
-            : ModulePanel (s, "STEREO IMAGER", pid::imgOn, colours::cueCyan)
+            : ModulePanel (s, "STEREO IMAGER", pid::imgOn, colours::cueSky)
         {
             addAndMakeVisible (scope);
         }
@@ -121,26 +118,12 @@ namespace cue
 
         void layoutContent (juce::Rectangle<int> area) override
         {
-            if (area.getWidth() < 120 || area.getHeight() < 44)
-                return;
+            scope.setBounds (area.removeFromTop (area.getHeight() - 166).reduced (2));
+            auto toggleRow = area.removeFromBottom (22);
+            bassMono.setBounds (toggleRow.withSizeKeepingCentre (110, 20));
 
-            const auto heroWidth = juce::jlimit (96, 205,
-                juce::roundToInt ((float) area.getWidth() * 0.44f));
-            auto visual = area.removeFromLeft (heroWidth);
-            scope.setBounds (visual.reduced (4, 2));
-            area.removeFromLeft (8);
-
-            auto toggleRow = area.removeFromBottom (25);
-            const auto leftWidth = area.getWidth() / 2;
-            auto widthCell = area.removeFromLeft (leftWidth);
-            auto xoverCell = area;
-            const auto knobSize = juce::jmin (52, juce::jmax (24,
-                juce::jmin (widthCell.getWidth() - 6, widthCell.getHeight() - 16)));
-            placeKnob (width, widthCell, knobSize);
-            placeKnob (xover, xoverCell, knobSize);
-
-            bassMono.setBounds (toggleRow.withSizeKeepingCentre (
-                juce::jmin (140, juce::jmax (72, toggleRow.getWidth() - 8)), 21));
+            placeKnob (width, area.removeFromLeft (area.getWidth() / 2), 68);
+            placeKnob (xover, area, 52);
         }
 
         JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR (ImagerPanel)

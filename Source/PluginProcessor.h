@@ -67,16 +67,14 @@ public:
     float getMidLevel() const               { return midLevel.load(); }
     float getSideLevel() const              { return sideLevel.load(); }
     cue::dsp::MasterMeters readMasterMeters()   { return meterProbe.read(); }
-    void resetLoudnessMeasurement()             { meterProbe.requestMeasurementReset(); }
+    // Panel RST: clears integrated loudness and the true-peak hold. Momentary,
+    // short-term and correlation keep running — resetting the K-weighting
+    // filter state mid-signal would put a transient into both readouts.
+    void resetLoudnessMeasurement()             { meterProbe.requestLoudnessReset(); }
 
     // UI thread: publish a validated visual rack order to the audio thread.
     // Fixed-size atomics avoid locks, allocation, and ValueTree access in processBlock().
     void setRackOrderFromUi (const juce::StringArray& order);
-    void setWebRackLayoutFromUi (const juce::StringArray& dspOrder,
-                                 const juce::StringArray& visibleCards,
-                                 const juce::StringArray& hiddenCards);
-    void setWebEqRangeFromUi (int rangeDb);
-    void synchronizeStateAfterUiLoad();
     juce::uint32 getStateRevision() const noexcept
     {
         return stateRevision.load (std::memory_order_acquire);
@@ -133,7 +131,6 @@ private:
 
     std::atomic<juce::uint64> packedRackOrder { 0 };
     std::atomic<juce::uint32> stateRevision { 0 };
-    std::atomic<bool> webRackControlsActive { false };
     std::atomic<float> outputLevel { 0.0f }, midLevel { 0.0f }, sideLevel { 0.0f };
 
     JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR (CueRackAudioProcessor)
