@@ -60,7 +60,7 @@ namespace cue
                 g.drawRoundedRectangle (tube, tubeW * 0.5f, 1.0f);
 
                 // filament: hot centre line + coil ticks
-                g.setColour (colours::cueTube.withAlpha (0.35f + 0.65f * glow));
+                g.setColour (colours::cueTube.withAlpha (juce::jlimit (0.0f, 1.0f, 0.35f + 0.65f * glow)));
                 g.drawLine (cx, tube.getY() + 4.0f, cx, tube.getBottom() - 4.0f, 1.6f);
                 for (int k = 0; k < 4; ++k)
                 {

@@ -47,8 +47,8 @@ namespace cue
                 const auto amp   = b.getHeight() * 0.32f;
                 const auto off   = (0.6f + 2.0f * depth) * std::sin (sweep * juce::MathConstants<float>::twoPi);
 
-                drawWave (g, b, cy, amp, k, phase, 0.0f, colour.withAlpha (0.35f + 0.6f * mix));
-                drawWave (g, b, cy, amp, k, phase, off, colour.withAlpha (0.25f + 0.45f * mix));
+                drawWave (g, b, cy, amp, k, phase, 0.0f, colour.withAlpha (juce::jlimit (0.0f, 1.0f, 0.35f + 0.6f * mix)));
+                drawWave (g, b, cy, amp, k, phase, off, colour.withAlpha (juce::jlimit (0.0f, 1.0f, 0.25f + 0.45f * mix)));
             }
             else if (kind == Kind::flanger)
             {
@@ -69,7 +69,7 @@ namespace cue
                     const auto y = cy + amp * 0.9f - amp * 1.8f * tooth;
                     i == 0 ? p.startNewSubPath (x, y) : p.lineTo (x, y);
                 }
-                g.setColour (colour.withAlpha (0.35f + 0.6f * mix));
+                g.setColour (colour.withAlpha (juce::jlimit (0.0f, 1.0f, 0.35f + 0.6f * mix)));
                 g.strokePath (p, juce::PathStrokeType (1.6f, juce::PathStrokeType::curved));
             }
             else   // flangus
@@ -83,7 +83,7 @@ namespace cue
                 {
                     const auto yc = cy + ((float) v - 1.0f) * spread * b.getHeight() * 0.27f;
                     const auto ph = phase + (float) v * 2.094f;
-                    const auto a  = (0.9f - 0.22f * (float) v) * (0.35f + 0.65f * mix);
+                    const auto a  = juce::jlimit (0.0f, 1.0f, (0.9f - 0.22f * (float) v) * (0.35f + 0.65f * mix));
                     drawWave (g, b, yc, amp, k, ph, 0.0f, colour.withAlpha (a));
                 }
             }
