@@ -28,8 +28,10 @@ namespace cue::dsp
             sr  = spec.sampleRate;
             nCh = juce::jmin (2, (int) spec.numChannels);
             // hold the largest possible grain (up to 8 bars, clamped) + margin
-            bufLen = juce::jmax (1, (int) std::ceil (sr * (kMaxWindowSec + 1.0)));
+            bufLen = juce::jmax (4, (int) std::ceil (sr * (kMaxWindowSec + 1.0)));
             ring.setSize (2, bufLen);
+            mixSmooth.reset (sr, 0.02);
+            mixSmooth.setCurrentAndTargetValue (mixSmooth.getTargetValue());
             reset();
         }
 
@@ -68,7 +70,7 @@ namespace cue::dsp
             const auto maxWin = bufLen - pendingFade - 16;
             pendingWindow = juce::jlimit (16, juce::jmax (16, maxWin), (int) std::round (windowSamples));
             pendingSpeed  = speedIdx == 1 ? 0.25 : 0.5;
-            mix           = juce::jlimit (0.0f, 1.0f, mix01);
+            mixSmooth.setTargetValue (juce::jlimit (0.0f, 1.0f, mix01));
         }
 
         void process (juce::AudioBuffer<float>& buffer)
@@ -78,6 +80,8 @@ namespace cue::dsp
 
             for (int i = 0; i < n; ++i)
             {
+                const auto mix = mixSmooth.getNextValue();
+
                 // ---- write "now" into the ring
                 for (int ch = 0; ch < channels; ++ch)
                     ring.setSample (ch, writePos, buffer.getSample (ch, i));
@@ -86,7 +90,12 @@ namespace cue::dsp
                 if (grainPos >= grainLen)
                 {
                     prevPos       = curStart + (double) grainLen * speed;   // old reader keeps rolling
-                    curStart      = (double) writePos;
+                    // Start two samples behind the write head so the cubic
+                    // interpolator's forward taps land on samples that have
+                    // actually been written this lap.
+                    curStart      = (double) writePos - 2.0;
+                    if (curStart < 0.0)
+                        curStart += (double) bufLen;
                     grainPos      = 0;
                     grainLen      = pendingWindow;                          // latch at boundaries
                     speed         = pendingSpeed;
@@ -124,6 +133,11 @@ namespace cue::dsp
         }
 
     private:
+        // Catmull-Rom, not linear. The reader runs at 0.5x or 0.25x, so this
+        // is a resampler and every output sample lands between two stored
+        // ones. Linear interpolation there is a fixed -3.9 dB shelf at
+        // Nyquist/2 that also modulates with the fraction, which is why the
+        // halved audio came back dull and slightly grainy.
         float readInterp (int ch, double pos) const
         {
             const auto len = (double) bufLen;
@@ -131,12 +145,21 @@ namespace cue::dsp
             if (p < 0.0)
                 p += len;
 
-            const auto i0 = (int) p;
-            const auto i1 = (i0 + 1) % bufLen;
-            const auto frac = (float) (p - (double) i0);
+            const auto i1 = (int) p;
+            const auto frac = (float) (p - (double) i1);
+            const auto i0 = (i1 + bufLen - 1) % bufLen;
+            const auto i2 = (i1 + 1) % bufLen;
+            const auto i3 = (i1 + 2) % bufLen;
 
-            return ring.getSample (ch, i0) * (1.0f - frac)
-                 + ring.getSample (ch, i1) * frac;
+            const auto* samples = ring.getReadPointer (ch);
+            const auto y0 = samples[i0], y1 = samples[i1];
+            const auto y2 = samples[i2], y3 = samples[i3];
+
+            const auto a = 0.5f * (-y0 + 3.0f * y1 - 3.0f * y2 + y3);
+            const auto b = y0 - 2.5f * y1 + 2.0f * y2 - 0.5f * y3;
+            const auto c = 0.5f * (y2 - y0);
+
+            return ((a * frac + b) * frac + c) * frac + y1;
         }
 
         juce::AudioBuffer<float> ring;
@@ -150,6 +173,6 @@ namespace cue::dsp
         int pendingWindow = 16800;
         int pendingFade = 960;
         double pendingSpeed = 0.5;
-        float mix = 1.0f;
+        juce::SmoothedValue<float> mixSmooth { 1.0f };
     };
 }

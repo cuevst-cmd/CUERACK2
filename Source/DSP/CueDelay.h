@@ -19,11 +19,17 @@ namespace cue::dsp
         void prepare (const juce::dsp::ProcessSpec& spec)
         {
             sr = spec.sampleRate;
-            const auto maxSamples = (int) std::ceil (sr * 4.2);
+            // +4 samples of headroom: the 3rd-order interpolator reads three
+            // samples past the requested index.
+            const auto maxSamples = (int) std::ceil (sr * 4.2) + 4;
             line.setMaximumDelayInSamples (maxSamples);
             line.prepare (spec);
             delaySmooth.reset (sr, 0.08);
             delaySmooth.setCurrentAndTargetValue ((float) (0.35 * sr));
+            feedbackSmooth.reset (sr, 0.05);
+            mixSmooth.reset (sr, 0.03);
+            feedbackSmooth.setCurrentAndTargetValue (feedbackSmooth.getTargetValue());
+            mixSmooth.setCurrentAndTargetValue (mixSmooth.getTargetValue());
             reset();
         }
 
@@ -49,12 +55,16 @@ namespace cue::dsp
             ms = juce::jlimit (1.0f, 4000.0f, ms);
             delaySmooth.setTargetValue ((float) (ms * 0.001 * sr));
 
-            fb       = juce::jlimit (0.0f, 1.05f, feedback01 * 1.08f);   // >1 possible: tape self-oscillation (loop tanh keeps it bounded)
+            // >1 possible: tape self-oscillation (the loop tanh keeps it
+            // bounded). Smoothed - a stepped feedback gain is a step on every
+            // sample already circulating in the loop, which reads as a click
+            // that then repeats.
+            feedbackSmooth.setTargetValue (juce::jlimit (0.0f, 1.05f, feedback01 * 1.08f));
             kTone    = 1.0f - std::exp (-juce::MathConstants<float>::twoPi
                                         * juce::jlimit (100.0f, 18000.0f, toneHz) / (float) sr);
             kHeadHp  = 1.0f - std::exp (-juce::MathConstants<float>::twoPi * 70.0f / (float) sr);
             pingPong = pingPong_;
-            mix      = juce::jlimit (0.0f, 1.0f, mix01);
+            mixSmooth.setTargetValue (juce::jlimit (0.0f, 1.0f, mix01));
         }
 
         void process (juce::AudioBuffer<float>& buffer)
@@ -80,6 +90,8 @@ namespace cue::dsp
                                          + 0.0004f * std::sin (flutterPhase + 0.8f * std::sin (wowPhase * 2.0f));
                 const auto d = juce::jmax (1.0f, delaySmooth.getNextValue() * wobble);
 
+                const auto fb  = feedbackSmooth.getNextValue();
+                const auto mix = mixSmooth.getNextValue();
                 const auto inL = l[i];
                 const auto inR = r != nullptr ? r[i] : inL;
 
@@ -122,10 +134,16 @@ namespace cue::dsp
             return std::tanh (lp * 1.15f) * 0.92f;     // tape squash, keeps fb stable
         }
 
-        juce::dsp::DelayLine<float, juce::dsp::DelayLineInterpolationTypes::Linear> line { 48000 * 5 };
+        // Lagrange3rd, not Linear: wow/flutter modulates the head position
+        // continuously, so every sample is read at a fractional offset. Linear
+        // interpolation is a lowpass whose corner moves with the fraction, and
+        // in a feedback loop that error compounds on every repeat - the echoes
+        // dulled and warbled far more than tape does.
+        juce::dsp::DelayLine<float, juce::dsp::DelayLineInterpolationTypes::Lagrange3rd> line { 48000 * 5 };
         juce::SmoothedValue<float> delaySmooth;
+        juce::SmoothedValue<float> feedbackSmooth { 0.35f }, mixSmooth { 0.25f };
         double sr = 44100.0;
-        float fb = 0.35f, kTone = 0.5f, mix = 0.25f;
+        float kTone = 0.5f;
         float toneLp[2] { 0.0f, 0.0f };
         float headBumpHp[2] { 0.0f, 0.0f };
         float kHeadHp = 0.01f;

@@ -22,6 +22,8 @@ namespace cue::dsp
             widthSmooth.setCurrentAndTargetValue (1.0f);
             panSmooth.reset (sr, 0.05);
             panSmooth.setCurrentAndTargetValue (0.0f);
+            bassMonoSmooth.reset (sr, 0.03);
+            bassMonoSmooth.setCurrentAndTargetValue (0.0f);
             sideHP.reset();
             curXover = -1.0f;
         }
@@ -30,7 +32,10 @@ namespace cue::dsp
         {
             widthSmooth.setTargetValue (juce::jlimit (0.0f, 2.0f, width01to2));
             panSmooth.setTargetValue (juce::jlimit (-1.0f, 1.0f, panMinus1To1));
-            bassMono = bassMono_;
+            // Crossfaded, not switched: flipping BASS MONO subtracts the whole
+            // low band from the side signal in one sample, which is a click
+            // exactly as loud as the bass content.
+            bassMonoSmooth.setTargetValue (bassMono_ ? 1.0f : 0.0f);
 
             if (! juce::approximatelyEqual (curXover, xoverHz))
             {
@@ -57,8 +62,11 @@ namespace cue::dsp
                 auto mid  = 0.5f * (l[i] + r[i]);
                 auto side = 0.5f * (l[i] - r[i]);
 
-                if (bassMono)
-                    side = sideHP.processSingleSampleRaw (side);
+                // The filter runs continuously so the crossfade never exposes
+                // stale state, and so re-enabling BASS MONO is instant.
+                const auto monoAmount = bassMonoSmooth.getNextValue();
+                const auto sideHighPassed = sideHP.processSingleSampleRaw (side);
+                side += monoAmount * (sideHighPassed - side);
 
                 side *= width;
 
@@ -79,10 +87,9 @@ namespace cue::dsp
 
     private:
         juce::SingleThreadedIIRFilter sideHP;
-        juce::SmoothedValue<float> widthSmooth, panSmooth;
+        juce::SmoothedValue<float> widthSmooth, panSmooth, bassMonoSmooth;
         double sr = 44100.0;
         int nCh = 2;
         float curXover = -1.0f;
-        bool bassMono = false;
     };
 }

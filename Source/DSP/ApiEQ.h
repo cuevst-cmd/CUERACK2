@@ -13,6 +13,14 @@ namespace cue::dsp
     // biquad ramps its coefficients so automation and Character moves do not
     // hot-swap a high-Q filter, and bypass uses a short wet/dry ramp while the
     // filters keep running to avoid stale-state transients.
+    //
+    // Coefficients and state are double. The 31.5 Hz band at 44.1 kHz with the
+    // proportional Q wound up sits at a pole radius of ~0.9995, where single
+    // precision costs both accuracy (a1 rounds within 2.4e-7 of -2, shifting
+    // the corner and the Q) and headroom (the recursion amplifies float
+    // rounding by roughly 1/(1-r), putting a noise floor near -84 dBFS into a
+    // mastering chain). The formulas are the same RBJ peaking design JUCE's
+    // makePeakFilter uses, so the voicing is unchanged.
     class ApiEQ
     {
     public:
@@ -89,17 +97,19 @@ namespace cue::dsp
                 {
                     auto* data = buffer.getWritePointer (channel);
                     const auto dry = data[sample];
-                    auto wet = dry;
+                    auto wet = (double) dry;
 
                     for (int band = 0; band < graphic_eq::bandCount; ++band)
                         wet = filters[(size_t) band][(size_t) channel].processSample (wet);
 
-                    data[sample] = dry + wetMix * (wet - dry);
+                    data[sample] = (float) ((double) dry + wetMix * (wet - (double) dry));
                 }
             }
         }
 
     private:
+        using Coefficients = std::array<double, 5>;   // b0, b1, b2, a1, a2 (a0 = 1)
+
         class SmoothedBiquad
         {
         public:
@@ -109,30 +119,27 @@ namespace cue::dsp
                 z2 = 0.0f;
             }
 
-            void setCoefficientsImmediately (const juce::IIRCoefficients& coefficients) noexcept
+            void setCoefficientsImmediately (const Coefficients& coefficients) noexcept
             {
-                for (size_t coefficient = 0; coefficient < current.size(); ++coefficient)
-                {
-                    current[coefficient] = coefficients.coefficients[coefficient];
-                    target[coefficient] = current[coefficient];
-                    delta[coefficient] = 0.0f;
-                }
+                current = coefficients;
+                target = coefficients;
+                delta.fill (0.0);
                 samplesRemaining = 0;
             }
 
-            void setTargetCoefficients (const juce::IIRCoefficients& coefficients,
+            void setTargetCoefficients (const Coefficients& coefficients,
                                         int rampSamples) noexcept
             {
                 samplesRemaining = juce::jmax (1, rampSamples);
                 for (size_t coefficient = 0; coefficient < current.size(); ++coefficient)
                 {
-                    target[coefficient] = coefficients.coefficients[coefficient];
+                    target[coefficient] = coefficients[coefficient];
                     delta[coefficient] = (target[coefficient] - current[coefficient])
-                                         / (float) samplesRemaining;
+                                         / (double) samplesRemaining;
                 }
             }
 
-            float processSample (float input) noexcept
+            double processSample (double input) noexcept
             {
                 if (samplesRemaining > 0)
                 {
@@ -150,34 +157,46 @@ namespace cue::dsp
             }
 
         private:
-            std::array<float, 5> current { 1.0f, 0.0f, 0.0f, 0.0f, 0.0f };
-            std::array<float, 5> target  { 1.0f, 0.0f, 0.0f, 0.0f, 0.0f };
-            std::array<float, 5> delta   {};
-            float z1 = 0.0f;
-            float z2 = 0.0f;
+            Coefficients current { 1.0, 0.0, 0.0, 0.0, 0.0 };
+            Coefficients target  { 1.0, 0.0, 0.0, 0.0, 0.0 };
+            Coefficients delta   {};
+            double z1 = 0.0;
+            double z2 = 0.0;
             int samplesRemaining = 0;
         };
 
-        static juce::IIRCoefficients makeIdentityCoefficients() noexcept
+        static Coefficients makeIdentityCoefficients() noexcept
         {
-            return { 1.0, 0.0, 0.0, 1.0, 0.0, 0.0 };
+            return { 1.0, 0.0, 0.0, 0.0, 0.0 };
         }
 
-        juce::IIRCoefficients makeBandCoefficients (int band, float gainDb) const noexcept
+        // RBJ peaking EQ, normalised by a0. Same design as
+        // juce::IIRCoefficients::makePeakFilter, evaluated and stored in double.
+        Coefficients makeBandCoefficients (int band, float gainDb) const noexcept
         {
             const auto frequency = (double) graphic_eq::frequenciesHz[(size_t) band];
             if (frequency >= sr * 0.45)
                 return makeIdentityCoefficients();
-
-            const auto linearGain = juce::Decibels::decibelsToGain (gainDb);
 
             // API 560-style proportional Q: broad around zero and progressively
             // narrower toward the parameter range limits.
             const auto absGainDb = (double) juce::jlimit (0.0f, 12.0f, std::abs (gainDb));
             const auto proportionalQ = 0.70 + (absGainDb / 12.0) * 3.50;
 
-            return juce::IIRCoefficients::makePeakFilter (
-                sr, frequency, proportionalQ, linearGain);
+            const auto a = std::pow (10.0, (double) gainDb / 40.0);
+            const auto omega = juce::MathConstants<double>::twoPi
+                                 * juce::jmax (frequency, 2.0) / sr;
+            const auto alpha = 0.5 * std::sin (omega) / proportionalQ;
+            const auto c2 = -2.0 * std::cos (omega);
+            const auto alphaTimesA = alpha * a;
+            const auto alphaOverA = alpha / a;
+            const auto a0 = 1.0 + alphaOverA;
+
+            return { (1.0 + alphaTimesA) / a0,
+                     c2 / a0,
+                     (1.0 - alphaTimesA) / a0,
+                     c2 / a0,
+                     (1.0 - alphaOverA) / a0 };
         }
 
         std::array<std::array<SmoothedBiquad, 2>,

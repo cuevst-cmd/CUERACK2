@@ -47,6 +47,12 @@ namespace cue
             return powerAttachment == nullptr || power.getToggleState();
         }
 
+        // Pinned panels hold a fixed slot in the rack: no remove button, and
+        // the header stops acting as a drag handle. Used by MASTER, which is
+        // always in circuit and always parked bottom-right.
+        void setPinned (bool shouldBePinned);
+        bool isPinned() const noexcept   { return pinned; }
+
         // Rack interaction (wired up by the editor)
         std::function<void()> onRemoveRequested;
         std::function<void()> onDragStarted;
@@ -107,6 +113,7 @@ namespace cue
         RemoveButton removeButton;
         std::unique_ptr<juce::AudioProcessorValueTreeState::ButtonAttachment> powerAttachment;
 
+        bool pinned = false;
         bool draggingHeader = false;
         juce::Point<int> dragGrabOffset;
 

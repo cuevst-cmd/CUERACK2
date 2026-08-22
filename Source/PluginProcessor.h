@@ -90,6 +90,16 @@ private:
     //==============================================================================
     float pv (const char* paramID) const;   // current plain parameter value
 
+    // Constant end-to-end delay of the rack. Every contributor keeps its delay
+    // running when its module is off, so this never changes after prepare().
+    int rackLatencySamples() const noexcept
+    {
+        return limiter.getLatencySamples()
+             + amp.getLatencySamples()
+             + saturation.getLatencySamples()
+             + crusher.getLatencySamples();
+    }
+
     enum class Module : int
     {
         eq, comp, crusher, halftime, amp, chorus, flanger, flangus,

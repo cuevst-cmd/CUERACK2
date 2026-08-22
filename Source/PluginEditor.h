@@ -25,6 +25,8 @@
 //    live in the bottom toolbar as animated chips — click to restore
 //  - whole racks (params + arrangement) can be saved to disk from the
 //    toolbar and loaded/deleted from its RACKS section
+//  - MASTER is pinned to the bottom-right corner: it is always in circuit,
+//    so it is never ordered, hidden, dragged or reflowed with the rest
 //  - panel order + hidden set persist inside the plugin state
 class CueRackAudioProcessorEditor final : public juce::AudioProcessorEditor,
                                           private juce::Timer
@@ -48,6 +50,7 @@ private:
         float weight;
         const char* powerParam;      // nullptr = visual-only module
         bool defaultHidden;          // starts life in the toolbar
+        bool pinned;                 // fixed slot: not ordered, hidden or dragged
     };
 
     RackItem* itemFor (const juce::String& id);
@@ -58,6 +61,7 @@ private:
     void syncToolbar();
 
     void rebuildTargets();                       // window bounds -> slot rects
+    juce::Rectangle<int> reserveMasterSlot (juce::Rectangle<int>& rackArea, bool twoRows);
     void applyLayout (bool animate);
     void removePanel (const juce::String& id);
     void restorePanel (const juce::String& id);
@@ -77,6 +81,7 @@ private:
     //==============================================================================
     CueRackAudioProcessor& processorRef;
     cue::CueLookAndFeel lookAndFeel;
+    std::unique_ptr<juce::Drawable> logo;    // CUE badge, from the embedded SVG
 
     cue::EQPanel         eq;
     cue::CompressorPanel comp;

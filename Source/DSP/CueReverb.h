@@ -47,6 +47,12 @@ namespace cue::dsp
                 modeToneCoefficients[mode] = onePoleCoefficient (
                     modeProfiles[mode].toneCutoffHz, sampleRate);
 
+            // Freeverb's comb bank integrates: at large room sizes the tank
+            // slowly accumulates subsonic energy and DC that never decays
+            // audibly but eats headroom in the master stage. A gentle 45 Hz
+            // one-pole on the send keeps the tail clean without thinning it.
+            sendHighPassCoefficient = onePoleCoefficient (45.0f, sampleRate);
+
             preDelaySamples.reset (sampleRate, 0.03);
             wetMix.reset (sampleRate, 0.02);
             toneCoefficient.reset (sampleRate, 0.05);
@@ -65,6 +71,7 @@ namespace cue::dsp
             preDelayLine.reset();
             spatialModulation.reset();
             toneLowState.fill (0.0f);
+            sendLowState.fill (0.0f);
 
             preDelaySamples.setCurrentAndTargetValue (preDelaySamples.getTargetValue());
             wetMix.setCurrentAndTargetValue (wetMix.getTargetValue());
@@ -127,12 +134,13 @@ namespace cue::dsp
         void process (juce::AudioBuffer<float>& buffer)
         {
             const auto numSamples = buffer.getNumSamples();
-            const auto numChannels = juce::jmin (2, buffer.getNumChannels());
+            // Never index past the scratch buffer: a host may open with a
+            // different channel count than prepare() was given.
+            const auto numChannels = juce::jmin (2, buffer.getNumChannels(),
+                                                 wetBuffer.getNumChannels());
 
             if (numSamples <= 0 || numChannels <= 0 || preparedBlockSize <= 0)
                 return;
-
-            jassert (numChannels == wetBuffer.getNumChannels());
 
             // maximumBlockSize is only a strong host hint in JUCE. Chunking
             // prevents a buggy or unusual host block from overrunning either
@@ -166,8 +174,11 @@ namespace cue::dsp
                 for (int channel = 0; channel < numChannels; ++channel)
                 {
                     preDelayLine.pushSample (channel, input[(size_t) channel][sample]);
-                    wet[(size_t) channel][sample] = preDelayLine.popSample (
-                        channel, delaySamples);
+                    const auto delayed = preDelayLine.popSample (channel, delaySamples);
+
+                    auto& low = sendLowState[(size_t) channel];
+                    low += sendHighPassCoefficient * (delayed - low);
+                    wet[(size_t) channel][sample] = delayed - low;
                 }
             }
 
@@ -245,7 +256,8 @@ namespace cue::dsp
         juce::AudioBuffer<float> wetBuffer;
 
         std::array<float, 3> modeToneCoefficients {};
-        std::array<float, 2> toneLowState {};
+        std::array<float, 2> toneLowState {}, sendLowState {};
+        float sendHighPassCoefficient = 0.006f;
         juce::SmoothedValue<float> preDelaySamples;
         juce::SmoothedValue<float> wetMix;
         juce::SmoothedValue<float> toneCoefficient;

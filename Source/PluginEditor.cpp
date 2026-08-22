@@ -1,12 +1,24 @@
 #include "PluginProcessor.h"
 #include "PluginEditor.h"
 
+#include <BinaryData.h>
+
 namespace
 {
     constexpr int kMargin = 10, kGap = 4;
     constexpr int kHeaderH = 44;
     constexpr int kToolbarH = 54;
     constexpr int kAnimMs = 240;
+
+    // MASTER's pinned bottom-right slot. It carries the peak bars, four LUFS
+    // readouts, the delivery ruler and the correlation meter, so it needs real
+    // width to stay legible - it was previously the narrowest panel in the
+    // rack. Proportional so it grows with the window, clamped so it never
+    // starves the modules that reflow beside it.
+    constexpr int kMasterMinW = 300;
+    constexpr int kMasterMaxW = 470;
+    constexpr float kMasterWidthFraction = 0.30f;
+    constexpr int kMasterMinRowW = 240;   // leave at least this for the flow
 }
 
 //==============================================================================
@@ -27,6 +39,15 @@ CueRackAudioProcessorEditor::CueRackAudioProcessorEditor (CueRackAudioProcessor&
       halftimePanel (p.apvts),
       ampPanel     (p.apvts)
 {
+    // The real CUE wordmark, shared with the other CUE products. The header
+    // used to approximate it with a gradient ellipse and a horizontally
+    // stretched "CUE." in the default sans face; the badge form puts that
+    // lettering inside a circle, which is illegible at header size, so the
+    // bare wordmark is what goes in the lockup.
+    logo = juce::Drawable::createFromImageData (CueRackBinaryData::cue_logo_svg,
+                                                (size_t) CueRackBinaryData::cue_logo_svgSize);
+    jassert (logo != nullptr);
+
     // restore the saved theme before any component paints
     if (processorRef.apvts.state.getProperty ("uiTheme").toString() == "light")
         cue::applyTheme (cue::Theme::light);
@@ -37,25 +58,27 @@ CueRackAudioProcessorEditor::CueRackAudioProcessorEditor (CueRackAudioProcessor&
     // Default rack: EQ | COMP | LIMITER | CUE on top,
     //               TAPE DELAY | REVERB | CRUSHER | IMAGER | MASTER below,
     //               CHORUS / FLANGER / FLANGUS / HALF / AMP waiting in the toolbar.
-    items = { { "EQ",      &eq,           380.0f, cue::pid::eqOn,    false },
-              { "COMP",    &comp,         300.0f, cue::pid::compOn,  false },
-              { "LIM",     &limiter,      165.0f, cue::pid::limOn,   false },
-              { "CUE",     &cueOrb,       300.0f, nullptr,           false },
-              { "DLY",     &delay,        300.0f, cue::pid::dlyOn,   false },
-              { "VERB",    &reverb,       330.0f, cue::pid::revOn,   false },
-              { "CRUSH",   &crusher,      250.0f, cue::pid::crushOn, false },
-              { "IMG",     &imager,       268.0f, cue::pid::imgOn,   false },
-              { "MASTER",  &master,       210.0f, nullptr,           false },
-              { "CHORUS",  &chorusPanel,  250.0f, cue::pid::chOn,    true  },
-              { "FLANGER", &flangerPanel, 230.0f, cue::pid::flOn,    true  },
-              { "FLANGUS", &flangusPanel, 230.0f, cue::pid::fgOn,    true  },
-              { "HALF",    &halftimePanel, 250.0f, cue::pid::htOn,   true  },
-              { "AMP",     &ampPanel,      300.0f, cue::pid::ampOn,  true  } };
+    items = { { "EQ",      &eq,           380.0f, cue::pid::eqOn,    false, false },
+              { "COMP",    &comp,         300.0f, cue::pid::compOn,  false, false },
+              { "LIM",     &limiter,      165.0f, cue::pid::limOn,   false, false },
+              { "CUE",     &cueOrb,       300.0f, nullptr,           false, false },
+              { "DLY",     &delay,        300.0f, cue::pid::dlyOn,   false, false },
+              { "VERB",    &reverb,       330.0f, cue::pid::revOn,   false, false },
+              { "CRUSH",   &crusher,      250.0f, cue::pid::crushOn, false, false },
+              { "IMG",     &imager,       268.0f, cue::pid::imgOn,   false, false },
+              { "MASTER",  &master,         0.0f, nullptr,           false, true  },
+              { "CHORUS",  &chorusPanel,  250.0f, cue::pid::chOn,    true,  false },
+              { "FLANGER", &flangerPanel, 230.0f, cue::pid::flOn,    true,  false },
+              { "FLANGUS", &flangusPanel, 230.0f, cue::pid::fgOn,    true,  false },
+              { "HALF",    &halftimePanel, 250.0f, cue::pid::htOn,   true,  false },
+              { "AMP",     &ampPanel,      300.0f, cue::pid::ampOn,  true,  false } };
 
     for (auto& item : items)
     {
         addAndMakeVisible (*item.panel);
-        wirePanel (item);
+        item.panel->setPinned (item.pinned);
+        if (! item.pinned)
+            wirePanel (item);
     }
 
     loadArrangement();
@@ -120,26 +143,31 @@ void CueRackAudioProcessorEditor::paint (juce::Graphics& g)
 {
     g.fillAll (cue::colours::bg);
 
-    // Draw the CUE logo icon at top left
-    const float logoX = 16.0f;
-    const float logoY = 9.0f;
-    const float logoSize = 26.0f;
+    // "CUE. RACK" lockup: the brand wordmark from the embedded SVG, then the
+    // product name. Vector, so it stays sharp at any editor scale.
+    constexpr float logoLeft = 16.0f;
+    constexpr float logoH = 26.0f;
+    const float logoY = ((float) kHeaderH - logoH) * 0.5f;
+    float nameX = logoLeft;
 
-    // Circle background with orange-peach gradient matching the CUE logo
-    juce::ColourGradient grad (cue::colours::cuePeach, logoX + logoSize, logoY,
-                               cue::colours::cueOrange, logoX, logoY + logoSize, false);
-    g.setGradientFill (grad);
-    g.fillEllipse (logoX, logoY, logoSize, logoSize);
+    if (logo != nullptr)
+    {
+        // Width comes from the art's own aspect ratio rather than a hard-coded
+        // number, so replacing the SVG cannot stretch the mark.
+        const auto art = logo->getDrawableBounds();
+        const auto logoW = art.getHeight() > 0.0f
+                             ? logoH * art.getWidth() / art.getHeight()
+                             : logoH;
 
-    // "CUE." text inside the circle (rendered wide and bold)
-    g.setColour (juce::Colours::white);
-    g.setFont (juce::Font (juce::Font::getDefaultSansSerifFontName(), 7.8f, juce::Font::bold).withHorizontalScale (1.4f));
-    g.drawText ("CUE.", logoX, logoY, logoSize, logoSize, juce::Justification::centred, false);
+        logo->drawWithin (g, { logoLeft, logoY, logoW, logoH },
+                          juce::RectanglePlacement::centred, 1.0f);
+        nameX = logoLeft + logoW + 10.0f;
+    }
 
-    // "RACK" text next to the logo (centered vertically in the header area)
     g.setColour (cue::colours::cream);
-    g.setFont (cue::monoFont (16.0f, true));
-    g.drawText ("RACK", logoX + logoSize + 8.0f, logoY, 150.0f, logoSize, juce::Justification::centredLeft, false);
+    g.setFont (cue::monoFont (24.0f, true));
+    g.drawText ("RACK", nameX, logoY, 150.0f, logoH,
+                juce::Justification::centredLeft, false);
 
     // Thin divider line between header and modules
     g.setColour (cue::colours::line);
@@ -207,6 +235,9 @@ void CueRackAudioProcessorEditor::loadArrangement()
     juce::StringArray allIds, defaultOrder, defaultHidden;
     for (const auto& item : items)
     {
+        if (item.pinned)
+            continue;                        // pinned panels are not arrangeable
+
         allIds.add (item.id);
         (item.defaultHidden ? defaultHidden : defaultOrder).add (item.id);
     }
@@ -217,6 +248,15 @@ void CueRackAudioProcessorEditor::loadArrangement()
     hidden.addTokens (state.getProperty ("uiHidden", juce::String()).toString(), ",", {});
     order.removeEmptyStrings();
     hidden.removeEmptyStrings();
+
+    // Sessions saved before MASTER was pinned still list it. Drop it rather
+    // than failing validation, which would reset the user's whole arrangement.
+    for (const auto& item : items)
+        if (item.pinned)
+        {
+            order.removeString (item.id);
+            hidden.removeString (item.id);
+        }
 
     // validate: every known id appears exactly once across order + hidden
     auto valid = order.size() + hidden.size() == allIds.size();
@@ -231,7 +271,7 @@ void CueRackAudioProcessorEditor::loadArrangement()
     }
 
     for (const auto& item : items)
-        item.panel->setVisible (order.contains (item.id));
+        item.panel->setVisible (item.pinned || order.contains (item.id));
 }
 
 void CueRackAudioProcessorEditor::saveArrangement()
@@ -255,30 +295,83 @@ void CueRackAudioProcessorEditor::syncToolbar()
 }
 
 //==============================================================================
+// MASTER owns a fixed slice of the bottom-right corner. It is carved out
+// before anything reflows, so resizing the window, reordering panels or
+// parking modules in the toolbar can never move it or squeeze it.
+juce::Rectangle<int> CueRackAudioProcessorEditor::reserveMasterSlot (juce::Rectangle<int>& rackArea,
+                                                                     bool twoRows)
+{
+    auto slotRow = rackArea;
+    if (twoRows)
+    {
+        const auto rowH = juce::jmax (0, (rackArea.getHeight() - kGap) / 2);
+        slotRow = rackArea.withTop (rackArea.getBottom() - (rackArea.getHeight() - rowH - kGap));
+    }
+
+    auto width = juce::jlimit (kMasterMinW, kMasterMaxW,
+                               juce::roundToInt ((float) rackArea.getWidth() * kMasterWidthFraction));
+
+    // Never starve the flow. Below the point where both can be served, split
+    // what is left rather than letting either collapse to nothing.
+    width = juce::jmin (width, rackArea.getWidth() - kGap - kMasterMinRowW);
+    width = juce::jmax (width, juce::jmin (rackArea.getWidth(), kMasterMinW / 2));
+
+    // Final clamp: whatever the two rules above settle on, the flow row it is
+    // carved from must not end up with a negative width.
+    width = juce::jlimit (0, juce::jmax (0, rackArea.getWidth() - kGap), width);
+
+    const juce::Rectangle<int> slot (slotRow.getRight() - width, slotRow.getY(),
+                                     width, slotRow.getHeight());
+
+    // Hand back the rack area with the slot's column removed from the row it
+    // sits in. The flow layout below only ever sees plain rectangles.
+    rackArea = rackArea.withTrimmedRight (twoRows ? 0 : width + kGap);
+    return slot;
+}
+
 void CueRackAudioProcessorEditor::rebuildTargets()
 {
     targets.clear();
 
     auto area = getLocalBounds().withTrimmedBottom (kToolbarH).withTrimmedTop (kHeaderH).reduced (kMargin);
-    if (order.isEmpty() || area.isEmpty())
+    if (area.isEmpty())
         return;
 
     std::vector<RackItem*> visible;
     float totalWeight = 0.0f;
     for (const auto& id : order)
-        if (auto* item = itemFor (id))
+        if (auto* item = itemFor (id); item != nullptr && ! item->pinned)
         {
             visible.push_back (item);
             totalWeight += item->weight;
         }
 
+    const auto twoRows = visible.size() > 2;
+    const auto masterSlot = reserveMasterSlot (area, twoRows);
+    for (const auto& item : items)
+        if (item.pinned)
+            targets[item.id] = masterSlot;
+
+    if (visible.empty() || area.isEmpty())
+        return;
+
+    const auto rowH = twoRows ? juce::jmax (0, (area.getHeight() - kGap) / 2) : area.getHeight();
+    const auto topRowW    = area.getWidth();
+    const auto bottomRowW = twoRows ? juce::jmax (1, area.getWidth() - masterSlot.getWidth() - kGap)
+                                    : area.getWidth();
+
+    // Split by available width, not down the middle: the bottom row is
+    // narrower by MASTER's column, so an even weight split would leave its
+    // panels visibly squashed against the top row's.
+    const auto topShare = (float) topRowW / (float) (topRowW + bottomRowW);
+
     size_t rowBreak = visible.size();
-    if (visible.size() > 2)
+    if (twoRows)
     {
         float acc = 0.0f;
         for (size_t i = 0; i < visible.size(); ++i)
         {
-            if (i > 0 && acc + visible[i]->weight * 0.5f >= totalWeight * 0.5f)
+            if (i > 0 && acc + visible[i]->weight * 0.5f >= totalWeight * topShare)
             {
                 rowBreak = i;
                 break;
@@ -290,9 +383,13 @@ void CueRackAudioProcessorEditor::rebuildTargets()
 
     const auto layoutRow = [&] (size_t begin, size_t end, juce::Rectangle<int> rowArea)
     {
+        if (begin >= end)
+            return;
+
         float rowWeight = 0.0f;
         for (size_t i = begin; i < end; ++i)
             rowWeight += visible[i]->weight;
+        rowWeight = juce::jmax (1.0f, rowWeight);
 
         const auto usableW = rowArea.getWidth() - kGap * (int) (end - begin - 1);
         auto x = rowArea.getX();
@@ -307,36 +404,36 @@ void CueRackAudioProcessorEditor::rebuildTargets()
         }
     };
 
-    if (rowBreak >= visible.size())
+    if (! twoRows)
     {
         layoutRow (0, visible.size(), area);
     }
     else
     {
-        const auto rowH = juce::jmax (0, (area.getHeight() - kGap) / 2);
         layoutRow (0, rowBreak, area.removeFromTop (rowH));
         area.removeFromTop (kGap);
-        layoutRow (rowBreak, visible.size(), area);
+        layoutRow (rowBreak, visible.size(), area.withTrimmedRight (masterSlot.getWidth() + kGap));
     }
 }
 
 void CueRackAudioProcessorEditor::applyLayout (bool animate)
 {
-    for (const auto& id : order)
+    // Driven by `targets` rather than `order`, so pinned panels (which are in
+    // neither order nor hidden) are placed alongside the reflowing ones.
+    for (auto& item : items)
     {
-        auto* item = itemFor (id);
-        if (item == nullptr || item->panel == draggedPanel)
+        if (item.panel == draggedPanel)
             continue;
 
-        const auto it = targets.find (id);
+        const auto it = targets.find (item.id);
         if (it == targets.end())
             continue;
 
-        item->panel->setVisible (true);
+        item.panel->setVisible (true);
         if (animate)
-            animator.animateComponent (item->panel, it->second, 1.0f, kAnimMs, false, 1.0, 0.35);
+            animator.animateComponent (item.panel, it->second, 1.0f, kAnimMs, false, 1.0, 0.35);
         else
-            item->panel->setBounds (it->second);
+            item.panel->setBounds (it->second);
     }
 }
 
@@ -354,6 +451,11 @@ void CueRackAudioProcessorEditor::updateDragPreview (juce::Point<int> desiredTop
 
     for (const auto& [id, rect] : targets)
     {
+        // MASTER's slot is pinned; it is not a drop target and swapping with
+        // it would silently do nothing.
+        if (auto* item = itemFor (id); item != nullptr && item->pinned)
+            continue;
+
         const auto d = rect.getCentre().getDistanceSquaredFrom (dragCentre);
         if (d < nearestDist)
         {

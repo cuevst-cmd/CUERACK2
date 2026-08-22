@@ -107,6 +107,9 @@ target_sources(CUERACK
         Source/UI/UpdateChecker.cpp
         Source/UI/VisualizerOrb.cpp)
 
+# The real CUE wordmark, shared with the other CUE products, drawn in the
+# editor header. Only embed what is actually used: an unread asset here is what
+# let the header drift into hand-drawing its own approximation of the logo.
 juce_add_binary_data(CueRackBinaryAssets
     NAMESPACE CueRackBinaryData
     SOURCES
@@ -174,6 +177,23 @@ if(CUERACK_BUILD_DSP_TESTS)
             juce::juce_recommended_config_flags
             juce::juce_recommended_warning_flags)
     add_test(NAME CUERACK_MeterTests COMMAND CUERACK_MeterTests)
+
+    # Audio-quality properties of the colour, time and filter modules:
+    # waveshaper aliasing floors, sample-rate-independent DC blockers,
+    # interpolator loss in the tape/halftime readers, parallel-path (MIX)
+    # alignment, and honest constant latency across every module bypass.
+    juce_add_console_app(CUERACK_QualityTests PRODUCT_NAME "CUE RACK Quality Tests")
+    target_sources(CUERACK_QualityTests PRIVATE Source/DSP/tests/QualityTests.cpp)
+    target_include_directories(CUERACK_QualityTests PRIVATE Source)
+    target_compile_definitions(CUERACK_QualityTests PRIVATE JUCE_USE_CURL=0)
+    target_link_libraries(CUERACK_QualityTests
+        PRIVATE
+            juce::juce_audio_basics
+            juce::juce_dsp
+        PUBLIC
+            juce::juce_recommended_config_flags
+            juce::juce_recommended_warning_flags)
+    add_test(NAME CUERACK_QualityTests COMMAND CUERACK_QualityTests)
 endif()
 
 # JUCE's VST3 helper writes moduleinfo.json after the bundle's initial ad-hoc

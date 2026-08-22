@@ -127,13 +127,16 @@ cmake "${CMAKE_ARGS[@]}"
 if [[ $RUN_TESTS -eq 1 ]]; then
     bold "==> Building and running DSP harnesses"
     cmake --build "$BUILD_DIR" --target CUERACK_MeterTests CUERACK_DynamicsTests \
+          CUERACK_QualityTests \
           --config Release --parallel "$(sysctl -n hw.ncpu)"
 
     METER_BIN="$(find "$BUILD_DIR" -type f -name 'CUE RACK Meter Tests' -perm +111 | head -n1)"
     DYN_BIN="$(find "$BUILD_DIR" -type f -name 'CUE RACK Dynamics Tests' -perm +111 | head -n1)"
+    QUALITY_BIN="$(find "$BUILD_DIR" -type f -name 'CUE RACK Quality Tests' -perm +111 | head -n1)"
 
-    [[ -n "$METER_BIN" ]] && "$METER_BIN"
-    [[ -n "$DYN_BIN"   ]] && "$DYN_BIN"
+    [[ -n "$METER_BIN"   ]] && "$METER_BIN"
+    [[ -n "$DYN_BIN"     ]] && "$DYN_BIN"
+    [[ -n "$QUALITY_BIN" ]] && "$QUALITY_BIN"
 fi
 
 # -----------------------------------------------------------------------------

@@ -76,8 +76,16 @@ namespace cue::dsp
         void prepare (const juce::dsp::ProcessSpec& spec)
         {
             sr = spec.sampleRate;
-            line.setMaximumDelayInSamples ((int) std::ceil (sr * 0.05));
+            // +4 samples: the 3rd-order interpolator reads three samples past
+            // the requested index.
+            line.setMaximumDelayInSamples ((int) std::ceil (sr * 0.05) + 4);
             line.prepare (spec);
+
+            for (auto* smoother : { &rateSmooth, &depthSmooth, &spreadSmooth, &mixSmooth })
+            {
+                smoother->reset (sr, 0.03);
+                smoother->setCurrentAndTargetValue (smoother->getTargetValue());
+            }
             reset();
         }
 
@@ -89,26 +97,34 @@ namespace cue::dsp
 
         void setParams (float rateHz, float depth01, float spread01, float mix01)
         {
-            rate   = juce::jlimit (0.05f, 3.0f, rateHz);
-            depth  = juce::jlimit (0.0f, 1.0f, depth01);
-            spread = juce::jlimit (0.0f, 1.0f, spread01);
-            mix    = juce::jlimit (0.0f, 1.0f, mix01);
+            rateSmooth.setTargetValue   (juce::jlimit (0.05f, 3.0f, rateHz));
+            depthSmooth.setTargetValue  (juce::jlimit (0.0f, 1.0f, depth01));
+            spreadSmooth.setTargetValue (juce::jlimit (0.0f, 1.0f, spread01));
+            mixSmooth.setTargetValue    (juce::jlimit (0.0f, 1.0f, mix01));
         }
 
         void process (juce::AudioBuffer<float>& buffer)
         {
             const auto n   = buffer.getNumSamples();
             const auto nCh = juce::jmin (2, buffer.getNumChannels());
+            if (n <= 0 || nCh <= 0)
+                return;
 
-            const auto inc      = juce::MathConstants<float>::twoPi * rate / (float) sr;
             const auto baseSamp = (float) (0.006 * sr);              // 6 ms centre
-            const auto depSamp  = depth * (float) (0.004 * sr);      // +/-4 ms swing
+            const auto swingSamp = (float) (0.004 * sr);             // +/-4 ms swing
 
             for (int i = 0; i < n; ++i)
             {
-                phase += inc;
+                const auto rate   = rateSmooth.getNextValue();
+                const auto depth  = depthSmooth.getNextValue();
+                const auto spread = spreadSmooth.getNextValue();
+                const auto mix    = mixSmooth.getNextValue();
+
+                phase += juce::MathConstants<float>::twoPi * rate / (float) sr;
                 if (phase > juce::MathConstants<float>::twoPi)
                     phase -= juce::MathConstants<float>::twoPi;
+
+                const auto depSamp = depth * swingSamp;
 
                 for (int ch = 0; ch < nCh; ++ch)
                 {
@@ -132,8 +148,14 @@ namespace cue::dsp
         }
 
     private:
-        juce::dsp::DelayLine<float, juce::dsp::DelayLineInterpolationTypes::Linear> line { 4800 };
+        // Lagrange3rd: three taps sweeping continuously through fractional
+        // delays. Linear interpolation puts a delay-dependent lowpass on each
+        // voice, so the ensemble modulated in timbre as well as pitch and the
+        // top end dulled at the sweep extremes.
+        juce::dsp::DelayLine<float, juce::dsp::DelayLineInterpolationTypes::Lagrange3rd> line { 4800 };
+        juce::SmoothedValue<float> rateSmooth { 0.4f }, depthSmooth { 0.5f },
+                                   spreadSmooth { 0.7f }, mixSmooth { 0.5f };
         double sr = 44100.0;
-        float rate = 0.4f, depth = 0.5f, spread = 0.7f, mix = 0.5f, phase = 0.0f;
+        float phase = 0.0f;
     };
 }

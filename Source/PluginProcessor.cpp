@@ -185,13 +185,17 @@ void CueRackAudioProcessor::prepareToPlay (double sampleRate, int samplesPerBloc
     spaceMacro.setCurrentAndTargetValue     (pv (cue::pid::macroSpace) * 0.01f);
     finishMacro.setCurrentAndTargetValue    (pv (cue::pid::macroFinish) * 0.01f);
 
-    // Lookahead brickwall latency; the limiter keeps its delay running even
-    // when bypassed, so this stays constant.  The optical/tube compressor uses
-    // zero-latency ADAA, avoiding extra oversampling delay in its parallel path.
-    setLatencySamples (limiter.getLatencySamples());
+    // Every module that oversamples keeps its delay running when it is
+    // switched off (processBypassed), so the rack's total delay is constant
+    // and can be reported honestly: the limiter's lookahead brickwall plus the
+    // oversampler in the amp, the saturator and the crusher's iron stage.
+    // Reporting only the limiter left the plugin ahead of the host's delay
+    // compensation by a few samples whenever AMP, SAT or CRUSH was engaged.
+    // The optical/tube compressor uses zero-latency ADAA and adds none.
+    setLatencySamples (rackLatencySamples());
 
     rackDry.setSize (numCh, juce::jmax (1, samplesPerBlock));
-    const auto dryDelayLength = juce::jmax (1, limiter.getLatencySamples());
+    const auto dryDelayLength = juce::jmax (1, rackLatencySamples());
     for (auto& line : rackDryDelay)
         line.assign ((size_t) dryDelayLength, 0.0f);
     rackDryWrite = 0;
@@ -254,6 +258,10 @@ void CueRackAudioProcessor::processModule (Module module, juce::AudioBuffer<floa
                                    pv (crushMix) * 0.01f, (int) pv (crushMode));
                 crusher.process (buffer);
             }
+            else
+            {
+                crusher.processBypassed (buffer);
+            }
             break;
 
         case Module::saturation:
@@ -263,6 +271,10 @@ void CueRackAudioProcessor::processModule (Module module, juce::AudioBuffer<floa
                                                      pv (satDrive) + 8.0f * character),
                                       pv (satTone), (int) pv (satMode), pv (satMix) * 0.01f);
                 saturation.process (buffer);
+            }
+            else
+            {
+                saturation.processBypassed (buffer);
             }
             break;
 
@@ -283,6 +295,10 @@ void CueRackAudioProcessor::processModule (Module module, juce::AudioBuffer<floa
                                pv (ampBass), pv (ampMid), pv (ampTreble), pv (ampLevel),
                                pv (ampMix) * 0.01f);
                 amp.process (buffer);
+            }
+            else
+            {
+                amp.processBypassed (buffer);
             }
             break;
 

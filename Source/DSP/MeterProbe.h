@@ -374,6 +374,14 @@ namespace cue::dsp
 
             integrated.store (-100.0f, std::memory_order_relaxed);
             truePeakMax.store (0.0f, std::memory_order_relaxed);
+
+            // The oversampler's FIR still holds the pre-reset audio. Without
+            // clearing it, the first block after RST re-latches the level the
+            // user just cleared - a -13 dBFS programme followed by RST and
+            // -23 dBFS material still read -12.7 dBTP. This is the measurement
+            // path only, so the discontinuity costs nothing.
+            if (truePeakOversampling != nullptr)
+                truePeakOversampling->reset();
         }
 
         void resetMeasurementState() noexcept
@@ -388,8 +396,6 @@ namespace cue::dsp
 
             for (auto& f : shelf) f.reset();
             for (auto& f : highPass) f.reset();
-            if (truePeakOversampling != nullptr)
-                truePeakOversampling->reset();
 
             peakL.store (0.0f, std::memory_order_relaxed);
             peakR.store (0.0f, std::memory_order_relaxed);

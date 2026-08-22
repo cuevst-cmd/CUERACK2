@@ -100,10 +100,23 @@ void ModulePanel::refreshColours()
 }
 
 //==============================================================================
-// Header strip = drag handle for reordering the rack
+void ModulePanel::setPinned (bool shouldBePinned)
+{
+    pinned = shouldBePinned;
+    removeButton.setVisible (! pinned);
+
+    // Only re-lay-out if there is something to lay out. This is called from
+    // the editor's constructor, where the panel is still 0 x 0 and
+    // contentArea() would hand layoutContent() a negative-size rectangle.
+    if (getWidth() > 0 && getHeight() > 0)
+        resized();
+}
+
+//==============================================================================
+// Header strip = drag handle for reordering the rack (pinned panels excepted)
 void ModulePanel::mouseDown (const juce::MouseEvent& e)
 {
-    if (e.position.y < 34.0f && onDragStarted != nullptr)
+    if (! pinned && e.position.y < 34.0f && onDragStarted != nullptr)
     {
         draggingHeader = true;
         dragGrabOffset = e.getPosition();
@@ -138,8 +151,9 @@ juce::Rectangle<int> ModulePanel::contentArea() const
 
 void ModulePanel::resized()
 {
-    removeButton.setBounds (getWidth() - 32, 9, 20, 20);
-    power.setBounds (getWidth() - 56, 9, 20, 20);
+    const int rightEdge = getWidth() - 12;
+    removeButton.setBounds (rightEdge - 20, 9, 20, 20);
+    power.setBounds ((pinned ? rightEdge : rightEdge - 24) - 20, 9, 20, 20);
     layoutContent (contentArea());
 }
 
@@ -173,7 +187,8 @@ void ModulePanel::paint (juce::Graphics& g)
 
     g.setColour (themedTitleColour (accent));
     g.setFont (monoFont (20.0f, true));
-    g.drawText (title.toUpperCase(), 22, 6, juce::jmax (0, getWidth() - 88), 26,
+    g.drawText (title.toUpperCase(), 22, 6,
+                juce::jmax (0, getWidth() - (pinned ? 64 : 88)), 26,
                 juce::Justification::centredLeft, false);
 
     if (tagline.isNotEmpty())
