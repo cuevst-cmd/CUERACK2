@@ -9,8 +9,9 @@ namespace
 
     constexpr int legacyAudioModuleCount = 12;
 
-    // Matches the editor's initial visible order followed by its parked modules.
-    constexpr int defaultRackRanks[] { 0, 1, 8, 9, 4, 11, 12, 13, 3, 6, 7, 2, 5, 10 };
+    // Matches the editor's initial visible order (EQ, COMP, VERB, DLY, IMG)
+    // followed by its parked modules, then the two panel-less processors.
+    constexpr int defaultRackRanks[] { 0, 1, 7, 5, 10, 8, 6, 11, 3, 2, 4, 9, 12, 13 };
 
     juce::StringArray makeCompleteAudioOrder (const juce::StringArray& requestedOrder)
     {

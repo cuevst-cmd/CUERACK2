@@ -55,23 +55,24 @@ CueRackAudioProcessorEditor::CueRackAudioProcessorEditor (CueRackAudioProcessor&
     setLookAndFeel (&lookAndFeel);
 
     // id, panel, layout weight, power param, starts-in-toolbar.
-    // Default rack: EQ | COMP | LIMITER | CUE on top,
-    //               TAPE DELAY | REVERB | CRUSHER | IMAGER | MASTER below,
-    //               CHORUS / FLANGER / FLANGUS / HALF / AMP waiting in the toolbar.
-    items = { { "EQ",      &eq,           380.0f, cue::pid::eqOn,    false, false },
-              { "COMP",    &comp,         300.0f, cue::pid::compOn,  false, false },
-              { "LIM",     &limiter,      165.0f, cue::pid::limOn,   false, false },
-              { "CUE",     &cueOrb,       300.0f, nullptr,           false, false },
-              { "DLY",     &delay,        300.0f, cue::pid::dlyOn,   false, false },
-              { "VERB",    &reverb,       330.0f, cue::pid::revOn,   false, false },
-              { "CRUSH",   &crusher,      250.0f, cue::pid::crushOn, false, false },
-              { "IMG",     &imager,       268.0f, cue::pid::imgOn,   false, false },
-              { "MASTER",  &master,         0.0f, nullptr,           false, true  },
-              { "CHORUS",  &chorusPanel,  250.0f, cue::pid::chOn,    true,  false },
-              { "FLANGER", &flangerPanel, 230.0f, cue::pid::flOn,    true,  false },
-              { "FLANGUS", &flangusPanel, 230.0f, cue::pid::fgOn,    true,  false },
-              { "HALF",    &halftimePanel, 250.0f, cue::pid::htOn,   true,  false },
-              { "AMP",     &ampPanel,      300.0f, cue::pid::ampOn,  true,  false } };
+    // Default rack: CUE | EQ | COMP on top,
+    //               REVERB | TAPE DELAY | IMAGER | MASTER below,
+    //               HALF / FLANGER / CRUSH / CHORUS / LIM / AMP / FLANGUS
+    //               waiting in the toolbar.
+    items = { { "CUE",     &cueOrb,        300.0f, nullptr,           false, false },
+              { "EQ",      &eq,            380.0f, cue::pid::eqOn,    false, false },
+              { "COMP",    &comp,          300.0f, cue::pid::compOn,  false, false },
+              { "VERB",    &reverb,        330.0f, cue::pid::revOn,   false, false },
+              { "DLY",     &delay,         300.0f, cue::pid::dlyOn,   false, false },
+              { "IMG",     &imager,        268.0f, cue::pid::imgOn,   false, false },
+              { "MASTER",  &master,          0.0f, nullptr,           false, true  },
+              { "HALF",    &halftimePanel, 250.0f, cue::pid::htOn,    true,  false },
+              { "FLANGER", &flangerPanel,  230.0f, cue::pid::flOn,    true,  false },
+              { "CRUSH",   &crusher,       250.0f, cue::pid::crushOn, true,  false },
+              { "CHORUS",  &chorusPanel,   250.0f, cue::pid::chOn,    true,  false },
+              { "LIM",     &limiter,       165.0f, cue::pid::limOn,   true,  false },
+              { "AMP",     &ampPanel,      300.0f, cue::pid::ampOn,   true,  false },
+              { "FLANGUS", &flangusPanel,  230.0f, cue::pid::fgOn,    true,  false } };
 
     for (auto& item : items)
     {

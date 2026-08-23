@@ -237,8 +237,12 @@ juce::Slider& ModulePanel::makeSlider (const char* paramID, const juce::String& 
         std::make_unique<juce::AudioProcessorValueTreeState::SliderAttachment> (
             apvts, paramID, *slider));
 
+    // Back to the parameter default on double-click, and on a plain
+    // option/alt-click: the reset gesture users reach for first, and what
+    // puts an EQ band's gain back to 0 dB.
     if (auto* p = apvts.getParameter (paramID))
-        slider->setDoubleClickReturnValue (true, (double) p->convertFrom0to1 (p->getDefaultValue()));
+        slider->setDoubleClickReturnValue (true, (double) p->convertFrom0to1 (p->getDefaultValue()),
+                                           juce::ModifierKeys::altModifier);
 
     labelFor[slider.get()] = label.get();
     themedLabels.push_back ({ label.get(), false });   // dim, follows theme

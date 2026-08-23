@@ -371,7 +371,7 @@ namespace cue
                     std::make_unique<Pb> (ParameterID { pid::eqHfShelf, 1 }, "EQ HF Shelf", false));
 
         // -------------------------------------------------- Compressor
-        layout.add (std::make_unique<Pb> (ParameterID { pid::compOn, 1 },      "Comp On", false),
+        layout.add (std::make_unique<Pb> (ParameterID { pid::compOn, 1 },      "Comp On", true),
                     std::make_unique<P>  (ParameterID { pid::compThresh, 1 },  "Comp Threshold", Range (-40.0f, 10.0f, 0.1f), 0.0f, dB),
                     std::make_unique<Pc> (ParameterID { pid::compRatio, 1 },   "Comp Ratio",   compRatios, 2),
                     std::make_unique<Pc> (ParameterID { pid::compAttack, 1 },  "Comp Attack",  compAttacks, 3),
@@ -382,7 +382,8 @@ namespace cue
                     std::make_unique<P>  (ParameterID { pid::compMakeup, 1 },  "Comp Makeup",  Range (-6.0f, 24.0f, 0.1f), 0.0f, dB),
                     std::make_unique<P>  (ParameterID { pid::compMix, 1 },     "Comp Mix",     Range (0.0f, 100.0f, 1.0f), 100.0f, pct));
 
-        // -------------------------------------------------- Limiter (multiband, L3-style)
+        // -------------------------------------------------- Limiter (multiband, L3-style;
+        //                                                    off + toolbar by default)
         layout.add (std::make_unique<Pb> (ParameterID { pid::limOn, 1 },       "Limiter On", false),
                     std::make_unique<P>  (ParameterID { pid::limGain, 1 },     "Limiter Gain",    Range (0.0f, 24.0f, 0.1f), 0.0f, dB),
                     std::make_unique<P>  (ParameterID { pid::limCeiling, 1 },  "Limiter Ceiling", Range (-20.0f, 0.0f, 0.1f), -0.3f, dB),
@@ -391,7 +392,7 @@ namespace cue
                     std::make_unique<Pb> (ParameterID { pid::limTruePeak, 1 }, "Limiter True Peak",    true));
 
         // -------------------------------------------------- Reverb
-        layout.add (std::make_unique<Pb> (ParameterID { pid::revOn, 1 },       "Reverb On", false),
+        layout.add (std::make_unique<Pb> (ParameterID { pid::revOn, 1 },       "Reverb On", true),
                     std::make_unique<P>  (ParameterID { pid::revSize, 1 },     "Reverb Size",      Range (0.0f, 100.0f, 1.0f), 50.0f, pct),
                     std::make_unique<P>  (ParameterID { pid::revDecay, 1 },    "Reverb Decay",     Range (0.1f, 15.0f, 0.1f, 0.4f), 2.0f, sec),
                     std::make_unique<P>  (ParameterID { pid::revDamp, 1 },     "Reverb Damp",      Range (0.0f, 100.0f, 1.0f), 50.0f, pct),
@@ -400,7 +401,7 @@ namespace cue
                     std::make_unique<P>  (ParameterID { pid::revMix, 1 },      "Reverb Mix",       Range (0.0f, 100.0f, 1.0f), 25.0f, pct));
 
         // -------------------------------------------------- Delay
-        layout.add (std::make_unique<Pb> (ParameterID { pid::dlyOn, 1 },       "Delay On", false),
+        layout.add (std::make_unique<Pb> (ParameterID { pid::dlyOn, 1 },       "Delay On", true),
                     std::make_unique<P>  (ParameterID { pid::dlyTime, 1 },     "Delay Time",     Range (1.0f, 2000.0f, 1.0f, 0.35f), 350.0f, ms),
                     std::make_unique<Pb> (ParameterID { pid::dlySync, 1 },     "Delay Sync", false),
                     std::make_unique<Pc> (ParameterID { pid::dlyDiv, 1 },      "Delay Division", delayDivs, 2),
@@ -409,7 +410,7 @@ namespace cue
                     std::make_unique<Pb> (ParameterID { pid::dlyPingPong, 1 }, "Delay Ping-Pong", false),
                     std::make_unique<P>  (ParameterID { pid::dlyMix, 1 },      "Delay Mix",      Range (0.0f, 100.0f, 1.0f), 25.0f, pct));
 
-        // -------------------------------------------------- Bit crusher
+        // -------------------------------------------------- Bit crusher (off + toolbar by default)
         layout.add (std::make_unique<Pb> (ParameterID { pid::crushOn, 1 },    "Crusher On", false),
                     std::make_unique<P>  (ParameterID { pid::crushBits, 1 },  "Crusher Bits",  Range (1.0f, 16.0f, 0.5f), 16.0f),
                     std::make_unique<P>  (ParameterID { pid::crushRate, 1 },  "Crusher Rate",  Range (1.0f, 50.0f, 1.0f), 1.0f, AudioParameterFloatAttributes().withLabel ("x")),
@@ -458,7 +459,7 @@ namespace cue
                     std::make_unique<P>  (ParameterID { pid::ampMix, 1 },    "Amp Mix",    Range (0.0f, 100.0f, 1.0f), 100.0f, pct));
 
         // -------------------------------------------------- Stereo imager
-        layout.add (std::make_unique<Pb> (ParameterID { pid::imgOn, 1 },       "Imager On", false),
+        layout.add (std::make_unique<Pb> (ParameterID { pid::imgOn, 1 },       "Imager On", true),
                     std::make_unique<P>  (ParameterID { pid::imgWidth, 1 },    "Imager Width",     Range (0.0f, 200.0f, 1.0f), 100.0f, pct),
                     std::make_unique<Pb> (ParameterID { pid::imgBassMono, 1 }, "Imager Bass Mono", false),
                     std::make_unique<P>  (ParameterID { pid::imgXover, 1 },    "Imager Crossover", Range (60.0f, 500.0f, 1.0f, 0.5f), 120.0f, hz));
