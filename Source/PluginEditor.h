@@ -72,8 +72,9 @@ private:
     void loadRackFile (const juce::File&);
     void deleteRackFile (const juce::File&);
 
-    void checkForUpdates();
-    void showUpdateResult (const cue::UpdateChecker::Result&);
+    void checkForUpdates();                                  // manual: the header button
+    void showUpdateResult (const cue::UpdateChecker::Result&, bool userInitiated);
+    void refreshUpdateButton();   // version, or the offer once one is known
 
     void applyThemeToUi();     // re-skin everything after a theme swap
     void toggleTheme();
@@ -103,6 +104,10 @@ private:
     juce::TextButton updateButton { "v" CUERACK_VERSION };
     juce::TextButton themeButton { "DARK" };
     cue::UpdateChecker updateChecker;
+
+    // Set once a check finds something newer, so the offer survives a theme
+    // swap and a later check that fails because the machine went offline.
+    juce::String offeredVersion;
 
     std::vector<RackItem> items;
     juce::StringArray order, hidden;             // visible order + removed set

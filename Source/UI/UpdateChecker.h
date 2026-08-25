@@ -1,6 +1,7 @@
 #pragma once
 
 #include <juce_core/juce_core.h>
+#include <atomic>
 #include <functional>
 
 // ---------------------------------------------------------------------------
@@ -48,12 +49,23 @@ namespace cue
             juce::String message;           // error detail when status == failed
         };
 
-        UpdateChecker() : juce::Thread ("CueUpdateCheck") {}
-        ~UpdateChecker() override { stopThread (5000); }
+        // Why the check was started. The two differ in how eager they are:
+        // the user pressing the button always gets a fresh answer, while the
+        // automatic check is rate-limited process-wide so a host restoring
+        // twenty instances of the plugin makes one request, not twenty.
+        enum class Trigger { manual, launch };
 
-        // Kick off a check. onComplete is always invoked once, on the message
-        // thread. Calling again while a check is in flight is a no-op.
-        void check (std::function<void (Result)> onComplete);
+        UpdateChecker() : juce::Thread ("CueUpdateCheck") {}
+        ~UpdateChecker() override;
+
+        // Kick off a check. For Trigger::manual, onComplete is always invoked
+        // exactly once on the message thread - including when a check is
+        // already in flight, which reports back as a failure rather than
+        // leaving the caller waiting on a callback that never arrives.
+        // For Trigger::launch it runs only if a check actually happens: a
+        // recent result, or another instance already checking, means silence.
+        void check (std::function<void (Result)> onComplete,
+                    Trigger trigger = Trigger::manual);
 
         static juce::String currentVersion() { return CUERACK_VERSION; }
 
@@ -64,7 +76,28 @@ namespace cue
         void run() override;
         static juce::String cleanTag (const juce::String&);
 
+        // Turns an HTTP status into something a user can act on. A private or
+        // renamed repository answers 404 exactly like one with no releases, so
+        // the distinction has to be spelled out rather than guessed at.
+        static juce::String describeHttpFailure (int statusCode);
+
         std::function<void (Result)> callback;
+
+        // Earliest time (ms since epoch) another automatic check may run.
+        // Process-wide: editors come and go, and every one of them would
+        // otherwise check on the way in. A successful check stands for a day;
+        // a failed one is retried sooner, since "offline right now" is a state
+        // that clears itself.
+        static std::atomic<juce::int64>& nextAutoCheckTime();
+
+        static constexpr juce::int64 kAutoCheckIntervalMs = (juce::int64) 24 * 60 * 60 * 1000;
+        static constexpr juce::int64 kRetryIntervalMs     = (juce::int64) 15 * 60 * 1000;
+
+        // The in-flight request, so the destructor can cancel a stalled read
+        // instead of letting stopThread() time out and kill the thread by
+        // force. Only ever touched under the lock.
+        juce::CriticalSection requestLock;
+        juce::WebInputStream* activeRequest = nullptr;
 
         JUCE_DECLARE_WEAK_REFERENCEABLE (UpdateChecker)
         JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR (UpdateChecker)

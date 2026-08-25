@@ -93,11 +93,16 @@ CueRackAudioProcessorEditor::CueRackAudioProcessorEditor (CueRackAudioProcessor&
     syncToolbar();
 
     // ---- update check (top-right of the header) --------------------------
-    updateButton.setTooltip ("Check for CUE RACK updates on GitHub");
     updateButton.setColour (juce::TextButton::buttonColourId, cue::colours::panel);
-    updateButton.setColour (juce::TextButton::textColourOffId, cue::colours::creamDim);
     updateButton.onClick = [this] { checkForUpdates(); };
     addAndMakeVisible (updateButton);
+    refreshUpdateButton();
+
+    // Check once per launch, quietly: an update turns the version button into
+    // an offer, and anything else (up to date, offline, GitHub down) says
+    // nothing at all. Only the button press opens a dialog.
+    updateChecker.check ([this] (cue::UpdateChecker::Result r) { showUpdateResult (r, false); },
+                         cue::UpdateChecker::Trigger::launch);
 
     // ---- light / dark theme toggle ---------------------------------------
     themeButton.setButtonText (cue::isLight() ? "LIGHT" : "DARK");
@@ -597,18 +602,42 @@ void CueRackAudioProcessorEditor::deleteRackFile (const juce::File& file)
 }
 
 //==============================================================================
+void CueRackAudioProcessorEditor::refreshUpdateButton()
+{
+    const auto offering = offeredVersion.isNotEmpty();
+
+    updateButton.setButtonText (offering ? "UPDATE -> v" + offeredVersion
+                                         : "v" + cue::UpdateChecker::currentVersion());
+    updateButton.setTooltip (offering ? "CUE RACK v" + offeredVersion + " is available"
+                                      : "Check for CUE RACK updates on GitHub");
+    updateButton.setColour (juce::TextButton::textColourOffId,
+                            offering ? cue::colours::cueEmber : cue::colours::creamDim);
+    updateButton.repaint();
+}
+
 void CueRackAudioProcessorEditor::checkForUpdates()
 {
     updateButton.setEnabled (false);
     updateButton.setButtonText ("CHECKING...");
 
-    updateChecker.check ([this] (cue::UpdateChecker::Result r) { showUpdateResult (r); });
+    updateChecker.check ([this] (cue::UpdateChecker::Result r) { showUpdateResult (r, true); });
 }
 
-void CueRackAudioProcessorEditor::showUpdateResult (const cue::UpdateChecker::Result& r)
+void CueRackAudioProcessorEditor::showUpdateResult (const cue::UpdateChecker::Result& r,
+                                                    bool userInitiated)
 {
+    if (r.status == cue::UpdateChecker::Status::updateAvailable)
+        offeredVersion = r.latestVersion;
+    else if (r.status == cue::UpdateChecker::Status::upToDate)
+        offeredVersion.clear();   // a failure leaves any standing offer alone
+
     updateButton.setEnabled (true);
-    updateButton.setButtonText ("v" + r.currentVersion);
+    refreshUpdateButton();
+
+    // The automatic check speaks through the button only. Interrupting a
+    // session with a dialog nobody asked for is what makes updaters hated.
+    if (! userInitiated)
+        return;
 
     using Icon = juce::MessageBoxIconType;
 
@@ -618,7 +647,6 @@ void CueRackAudioProcessorEditor::showUpdateResult (const cue::UpdateChecker::Re
         {
             const auto target = r.installerUrl.isNotEmpty() ? r.installerUrl
                                                             : r.releasePageUrl;
-            updateButton.setButtonText ("UPDATE -> v" + r.latestVersion);
 
             juce::NativeMessageBox::showYesNoBox (
                 Icon::InfoIcon,
@@ -679,6 +707,7 @@ void CueRackAudioProcessorEditor::applyThemeToUi()
         b->setColour (juce::TextButton::textColourOffId, cue::colours::creamDim);
     }
     themeButton.setButtonText (cue::isLight() ? "LIGHT" : "DARK");
+    refreshUpdateButton();   // re-applies the offer colour the loop just cleared
 
     // 3) notify the whole tree (toolbar chips, orb, panels) + repaint
     sendLookAndFeelChange();

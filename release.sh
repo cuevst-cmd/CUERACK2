@@ -15,8 +15,14 @@
 # release; step 5 is what makes a new version show up there.
 #
 # PREREQUISITES:
-#   - GitHub CLI installed and logged in:  brew install gh && gh auth login
 #   - Signing certs + notary profile configured (see build_pkg.sh)
+#   - Optional: GitHub CLI, logged in (gh auth login). Without it the script
+#     builds, notarizes and tags as usual, then prints the two-minute manual
+#     steps for publishing the release on github.com. No Homebrew? Grab the
+#     macOS .pkg from https://github.com/cli/cli/releases/latest
+#
+# The repository must be PUBLIC for the in-app updater to see the release:
+# the plugin queries the GitHub API with no credentials.
 #
 # USAGE:
 #   ./release.sh                 # release the version currently in CMakeLists
@@ -52,7 +58,27 @@ echo -e "${BLUE}=== Releasing CUE RACK ${TAG} ===${NC}"
 # ------------------------------------------------------------------------------
 # 2. Pre-flight checks
 # ------------------------------------------------------------------------------
-command -v gh >/dev/null 2>&1 || { echo -e "${RED}[-] GitHub CLI (gh) not found. brew install gh${NC}"; exit 1; }
+# gh is the convenient path, not a hard requirement: without it the script
+# still builds, notarizes and tags, then prints what to do on github.com.
+HAVE_GH=1
+command -v gh >/dev/null 2>&1 || HAVE_GH=0
+if [ "$HAVE_GH" -eq 0 ]; then
+    echo -e "${YELLOW}[!] GitHub CLI (gh) not found.${NC}"
+    echo -e "${YELLOW}    Everything up to publishing still runs; finish on github.com${NC}"
+    echo -e "${YELLOW}    with the steps printed at the end (or install gh first).${NC}"
+fi
+
+# The in-app updater calls the GitHub API without credentials, so a private
+# repository hides its releases from every user exactly as an empty one would.
+# Catch that here rather than after shipping.
+VISIBILITY="$(curl -s -o /dev/null -w '%{http_code}' -m 15 \
+              -H 'User-Agent: CUERACK-release' "https://api.github.com/repos/${REPO}")"
+if [ "$VISIBILITY" != "200" ]; then
+    echo -e "${YELLOW}[!] https://github.com/${REPO} is not publicly readable (HTTP ${VISIBILITY}).${NC}"
+    echo -e "${YELLOW}    The release will publish, but the in-app updater cannot see it${NC}"
+    echo -e "${YELLOW}    and neither can anyone downloading the installer.${NC}"
+    echo -e "${YELLOW}    Fix: Settings -> General -> Danger Zone -> Change visibility -> Public.${NC}"
+fi
 
 if [ -n "$(git status --porcelain)" ]; then
     echo -e "${RED}[-] Working tree is dirty. Commit or stash before releasing.${NC}"
@@ -98,10 +124,20 @@ if [ -z "$NOTES" ]; then
     NOTES="CUE RACK ${TAG}. Download the installer below and run it to update."
 fi
 
-gh release create "$TAG" "$PKG" \
-    --repo "$REPO" \
-    --title "CUE RACK ${TAG}" \
-    --notes "$NOTES"
+if [ "$HAVE_GH" -eq 1 ]; then
+    gh release create "$TAG" "$PKG" \
+        --repo "$REPO" \
+        --title "CUE RACK ${TAG}" \
+        --notes "$NOTES"
+else
+    echo -e "${YELLOW}[!] No gh — finish the release by hand:${NC}"
+    echo -e "${YELLOW}    1. open  https://github.com/${REPO}/releases/new?tag=${TAG}${NC}"
+    echo -e "${YELLOW}    2. title: CUE RACK ${TAG}${NC}"
+    echo -e "${YELLOW}    3. attach: $(cd "$(dirname "$PKG")" && pwd)/$(basename "$PKG")${NC}"
+    echo -e "${YELLOW}    4. Publish release - NOT a draft and NOT a pre-release, or${NC}"
+    echo -e "${YELLOW}       the updater's /releases/latest call will not see it.${NC}"
+    exit 0
+fi
 
 echo -e "${GREEN}=== Released ${TAG} ===${NC}"
 echo -e "${GREEN}    https://github.com/${REPO}/releases/tag/${TAG}${NC}"

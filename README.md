@@ -153,7 +153,19 @@ resulting `.exe` with `signtool` if you have a code-signing certificate.
 
 ## In-app updater
 
-The header's **v0.1.0 button** (top-right) checks GitHub for a newer release.
+CUE RACK checks for a newer release **once per launch**, and whenever the user
+asks:
+
+- **Automatic:** the first editor opened in a process kicks off one quiet
+  check. It never opens a dialog — if something newer exists, the header's
+  version button becomes `UPDATE -> v0.1.2` in the accent colour; if the check
+  fails or the build is current, nothing is said at all. The check is
+  rate-limited process-wide, so a session restoring twenty instances makes one
+  request, and a successful check stands for 24 hours (a failed one retries
+  after 15 minutes, since "offline right now" clears itself).
+- **Manual:** clicking the header's **version button** (top-right, e.g.
+  `v0.1.1`) always runs a fresh check and always reports the outcome in a
+  dialog — including "you're up to date" and any error.
 `Source/UI/UpdateChecker.*` calls
 `api.github.com/repos/cuevst-cmd/CUERACK2/releases/latest`, compares the tag to
 the running build, and — if newer — offers to open the installer download. It
@@ -161,3 +173,13 @@ picks the release asset that matches the running OS (`.pkg` on macOS,
 `.exe`/`.msi` on Windows), so a single release can carry both installers.
 Nothing installs automatically; the user is sent to the download. The repo
 owner/name are set via `CUERACK_GH_OWNER` / `CUERACK_GH_REPO` in `CMakeLists.txt`.
+
+**The repository it points at must be publicly readable.** The updater calls
+the GitHub API with no credentials, and a private repo answers `404` to
+anonymous callers exactly as a non-existent one does — so every check fails
+with "no published release found". The same applies to the `browser_download_url`
+the result carries: a private repo's assets cannot be downloaded from a browser
+that is not signed in. Two other things GitHub hides from
+`/releases/latest`: **draft** releases, and releases marked **pre-release** —
+`release.sh` / `release.ps1` create neither. A pushed git tag on its own is not
+a release and will not be seen.
