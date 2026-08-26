@@ -1,6 +1,6 @@
 cmake_minimum_required(VERSION 3.22)
 
-project(CUERACK VERSION 0.1.1)
+project(CUERACK VERSION 2.0.0)
 
 # Set deployment target to macOS 10.13+
 set(CMAKE_OSX_DEPLOYMENT_TARGET "10.13" CACHE STRING "Minimum macOS version")

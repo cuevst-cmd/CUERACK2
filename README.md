@@ -164,7 +164,7 @@ asks:
   request, and a successful check stands for 24 hours (a failed one retries
   after 15 minutes, since "offline right now" clears itself).
 - **Manual:** clicking the header's **version button** (top-right, e.g.
-  `v0.1.1`) always runs a fresh check and always reports the outcome in a
+  `v2.0.0`) always runs a fresh check and always reports the outcome in a
   dialog — including "you're up to date" and any error.
 `Source/UI/UpdateChecker.*` calls
 `api.github.com/repos/cuevst-cmd/CUERACK2/releases/latest`, compares the tag to
