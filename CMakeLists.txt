@@ -1,14 +1,29 @@
 cmake_minimum_required(VERSION 3.22)
 
-project(CUERACK VERSION 2.0.0)
+# ------------------------------------------------------------------
+# Minimum macOS. This MUST be set before project(): project() creates the
+# cache entry itself, and a plain set(... CACHE ...) never overwrites an entry
+# that already exists. Sitting below project() is how this silently became
+# "whatever macOS the build machine happens to run" - v2.0.0 shipped stamped
+# minos 26.0 and would not launch on anything older.
+#
+# 13.1 is the floor the installed SDK supports (SDKSettings.plist ->
+# MinimumDeploymentTarget); going lower needs an older SDK alongside Xcode.
+# arm64 slices are always 11.0 or newer whatever this says.
+#
+# FORCE only when empty, so an explicit -DCMAKE_OSX_DEPLOYMENT_TARGET=... still
+# wins and build trees carrying the old empty cache entry repair themselves.
+# ------------------------------------------------------------------
+if(NOT CMAKE_OSX_DEPLOYMENT_TARGET)
+    set(CMAKE_OSX_DEPLOYMENT_TARGET "13.1" CACHE STRING "Minimum macOS version" FORCE)
+endif()
 
-# Set deployment target to macOS 10.13+
-set(CMAKE_OSX_DEPLOYMENT_TARGET "10.13" CACHE STRING "Minimum macOS version")
+project(CUERACK VERSION 2.0.1)
 
 # ------------------------------------------------------------------
 # Universal binary — runs natively on Intel (x86_64) and Apple Silicon (arm64).
-# ON by default so distributed builds cover both. The x86_64 slice honours the
-# 10.13 deployment target above; the arm64 slice is automatically min 11.0
+# ON by default so distributed builds cover both. Both slices honour the
+# deployment target set above, and arm64 never goes below 11.0 regardless
 # (all Apple Silicon Macs run 11.0+), so no compatibility is lost.
 # Faster single-arch dev builds:  -DCUERACK_UNIVERSAL=OFF
 # JUCE is pulled in via add_subdirectory below, so it inherits these arches.

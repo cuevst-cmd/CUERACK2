@@ -113,6 +113,34 @@ verify_universal "$STAGING_DIR/Applications/CUE RACK.app/Contents/MacOS/CUE RACK
 echo -e "${GREEN}[+] All binaries are universal.${NC}"
 
 # ------------------------------------------------------------------------------
+# 2c. Verify the minimum macOS baked into every slice is the one CMakeLists asks
+# for. A deployment target that silently defaults to the build machine's own OS
+# produces binaries that run perfectly here and refuse to launch everywhere
+# else, which is exactly how v2.0.0 shipped requiring macOS 26.
+# ------------------------------------------------------------------------------
+EXPECTED_MIN="$(sed -n 's/.*set(CMAKE_OSX_DEPLOYMENT_TARGET "\([0-9.]*\)".*/\1/p' CMakeLists.txt | head -1)"
+echo -e "${BLUE}[*] Verifying minimum macOS is ${EXPECTED_MIN:-unset} in every slice...${NC}"
+verify_deployment_target() {
+    local bin="$1"
+    local found
+    found="$(otool -l "$bin" 2>/dev/null \
+             | awk '/LC_BUILD_VERSION/ { inBuild = 1 } inBuild && /minos/ { print $2; inBuild = 0 }' \
+             | sort -u | tr '\n' ' ')"
+    echo -e "    $(basename "$(dirname "$(dirname "$bin")")"): minos ${found}"
+    if [ -z "$EXPECTED_MIN" ] || [ "$(echo "$found" | tr -d ' ')" != "$EXPECTED_MIN" ]; then
+        echo -e "${RED}[-] Error: '$bin' targets macOS '${found}', expected '${EXPECTED_MIN}'.${NC}"
+        echo -e "${RED}    Delete cmake-build-release and reconfigure: a stale CMake cache${NC}"
+        echo -e "${RED}    keeps an empty CMAKE_OSX_DEPLOYMENT_TARGET and clang then defaults${NC}"
+        echo -e "${RED}    to this machine's own macOS version.${NC}"
+        exit 1
+    fi
+}
+verify_deployment_target "$STAGING_DIR/Library/Audio/Plug-Ins/Components/CUE RACK.component/Contents/MacOS/CUE RACK"
+verify_deployment_target "$STAGING_DIR/Library/Audio/Plug-Ins/VST3/CUE RACK.vst3/Contents/MacOS/CUE RACK"
+verify_deployment_target "$STAGING_DIR/Applications/CUE RACK.app/Contents/MacOS/CUE RACK"
+echo -e "${GREEN}[+] All slices target macOS ${EXPECTED_MIN}.${NC}"
+
+# ------------------------------------------------------------------------------
 # 3. Code Signing the Binaries (Required for Notarization)
 # ------------------------------------------------------------------------------
 echo -e "${BLUE}[*] Code signing plugin bundles with Developer ID Application...${NC}"
