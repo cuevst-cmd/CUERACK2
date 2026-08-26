@@ -5,10 +5,9 @@
  One command to cut a Windows release the in-app updater can find:
 
    1. reads the version from CMakeLists.txt (single source of truth)
-   2. builds the Release binaries (VST3 + Standalone)
-   3. compiles the installer (build_installer.ps1)
-   4. tags the commit  vX.Y.Z  and pushes it
-   5. creates / updates a GitHub Release and uploads
+   2. builds the Release binaries (VST3 + Standalone) and packages installer
+   3. tags the commit  vX.Y.Z  and pushes it
+   4. creates / updates a GitHub Release and uploads
       CUERACK-X.Y.Z-Windows.exe
 
  The plugin's "CHECK FOR UPDATES" button calls the GitHub API for the latest
@@ -17,7 +16,6 @@
  PREREQUISITES:
    - GitHub CLI installed and logged in:  winget install GitHub.cli ; gh auth login
    - Inno Setup 6 installed (see build_installer.ps1)
-   - A JUCE checkout; set CUERACK_JUCE_PATH if it is not at C:\JUCE
 
  USAGE:
    pwsh ./release.ps1
@@ -71,25 +69,16 @@ if (git status --porcelain) {
 }
 
 # ------------------------------------------------------------------------------
-# 3. Build Release binaries
+# 3. Build Release binaries + Package Installer
 # ------------------------------------------------------------------------------
-Write-Step "Configuring + building Release..."
-cmake -B cmake-build-release -DCMAKE_BUILD_TYPE=Release
-if ($LASTEXITCODE -ne 0) { Write-Err "CMake configure failed."; exit 1 }
-cmake --build cmake-build-release --config Release --target CUERACK_All
-if ($LASTEXITCODE -ne 0) { Write-Err "Build failed."; exit 1 }
-
-# ------------------------------------------------------------------------------
-# 4. Compile the installer
-# ------------------------------------------------------------------------------
-Write-Step "Packaging installer..."
-& (Join-Path $repoRoot "build_installer.ps1")
+Write-Step "Building Release binaries and packaging installer..."
+& (Join-Path $repoRoot "build.ps1") -Package
 if ($LASTEXITCODE -ne 0 -or -not (Test-Path $installer)) {
     Write-Err "Expected installer not found at $installer"; exit 1
 }
 
 # ------------------------------------------------------------------------------
-# 5. Tag + push (skip if the tag already exists, e.g. macOS released first)
+# 4. Tag + push (skip if the tag already exists, e.g. macOS released first)
 # ------------------------------------------------------------------------------
 git rev-parse $tag 2>$null | Out-Null
 if ($LASTEXITCODE -ne 0) {
@@ -101,7 +90,7 @@ if ($LASTEXITCODE -ne 0) {
 }
 
 # ------------------------------------------------------------------------------
-# 6. Create the GitHub Release (or attach to an existing one)
+# 5. Create the GitHub Release (or attach to an existing one)
 # ------------------------------------------------------------------------------
 if (-not $Notes) {
     $Notes = "CUE RACK $tag. Download the installer for your platform and run it to update."

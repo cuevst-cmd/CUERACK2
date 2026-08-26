@@ -49,13 +49,22 @@ the first run pulls JUCE automatically.
    for a DAW. `CUERACK_COPY_AFTER_BUILD` (defaults to `ON` on macOS) installs plugins to
    `~/Library/Audio/Plug-Ins` automatically.
 
-### Windows (Visual Studio / CLion)
+### Windows (Visual Studio / CLion / PowerShell)
 
 1. Install Visual Studio 2022 (Desktop C++ workload) and CMake. JUCE is
    optional to install — if you don't have a clone at `C:\JUCE`, CMake
    downloads it automatically (see *JUCE location* above).
-2. Configure and build from a Developer PowerShell:
+2. Configure and build using the PowerShell script or CMake directly:
 
+   ```powershell
+   # Automated build (discovers toolchain & builds Release binaries)
+   .\build.ps1
+
+   # Build binaries and package the Inno Setup Windows installer
+   .\build.ps1 -Package
+   ```
+
+   Or via CMake directly:
    ```powershell
    cmake -B cmake-build-release -DCMAKE_BUILD_TYPE=Release
    cmake --build cmake-build-release --config Release --target CUERACK_All
