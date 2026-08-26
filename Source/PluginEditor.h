@@ -63,8 +63,10 @@ private:
     void rebuildTargets();                       // window bounds -> slot rects
     juce::Rectangle<int> reserveMasterSlot (juce::Rectangle<int>& rackArea, bool twoRows);
     void applyLayout (bool animate);
+    void parkPanel (RackItem&);                  // power off + animate into the toolbar
     void removePanel (const juce::String& id);
     void restorePanel (const juce::String& id);
+    void clearRack();                            // park every module at once
     void updateDragPreview (juce::Point<int> desiredTopLeft, cue::ModulePanel&);
 
     static juce::File racksDirectory();

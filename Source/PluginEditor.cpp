@@ -91,6 +91,7 @@ CueRackAudioProcessorEditor::CueRackAudioProcessorEditor (CueRackAudioProcessor&
     // ---- toolbar ---------------------------------------------------------
     addAndMakeVisible (toolbar);
     toolbar.onRestorePanel = [this] (const juce::String& id) { restorePanel (id); };
+    toolbar.onClearRack    = [this] { clearRack(); };
     toolbar.onSaveRack     = [this] { saveRack(); };
     toolbar.onLoadRack     = [this] (const juce::File& f) { loadRackFile (f); };
     toolbar.onDeleteRack   = [this] (const juce::File& f) { deleteRackFile (f); };
@@ -493,20 +494,16 @@ void CueRackAudioProcessorEditor::updateDragPreview (juce::Point<int> desiredTop
 }
 
 //==============================================================================
-void CueRackAudioProcessorEditor::removePanel (const juce::String& id)
+// Takes one module out of circuit and shrinks it away towards the toolbar.
+// The caller owns the order/hidden bookkeeping and the relayout that follows,
+// so this can serve both a single "x" and a whole-rack clear.
+void CueRackAudioProcessorEditor::parkPanel (RackItem& item)
 {
-    auto* item = itemFor (id);
-    if (item == nullptr || ! order.contains (id) || order.size() <= 1)
-        return;
-
-    order.removeString (id);
-    hidden.addIfNotAlreadyThere (id);
-
-    if (item->powerParam != nullptr)
-        if (auto* param = processorRef.apvts.getParameter (item->powerParam))
+    if (item.powerParam != nullptr)
+        if (auto* param = processorRef.apvts.getParameter (item.powerParam))
             param->setValueNotifyingHost (0.0f);
 
-    auto* panel = item->panel;
+    auto* panel = item.panel;
     const auto target = panel->getBounds().withSizeKeepingCentre (
                             juce::jmax (40, panel->getWidth() / 2),
                             juce::jmax (40, panel->getHeight() / 2));
@@ -521,6 +518,17 @@ void CueRackAudioProcessorEditor::removePanel (const juce::String& id)
             safe->setAlpha (1.0f);
         }
     });
+}
+
+void CueRackAudioProcessorEditor::removePanel (const juce::String& id)
+{
+    auto* item = itemFor (id);
+    if (item == nullptr || ! order.contains (id) || order.size() <= 1)
+        return;
+
+    order.removeString (id);
+    hidden.addIfNotAlreadyThere (id);
+    parkPanel (*item);
 
     rebuildTargets();
     applyLayout (true);
@@ -554,6 +562,30 @@ void CueRackAudioProcessorEditor::restorePanel (const juce::String& id)
         animator.animateComponent (panel, it->second, 1.0f, kAnimMs, false, 1.0, 0.35);
     }
 
+    applyLayout (true);
+    syncToolbar();
+    saveArrangement();
+}
+
+// Empties the rack: every module powers down and returns to the toolbar, in
+// the order it sat in, so the chip row reads like the rack that was there.
+// MASTER is pinned and stays; the "x" on a panel deliberately refuses to
+// remove the last one, and this is the way to an empty rack.
+void CueRackAudioProcessorEditor::clearRack()
+{
+    if (order.isEmpty())
+        return;
+
+    for (const auto& id : order)
+        if (auto* item = itemFor (id))
+        {
+            hidden.addIfNotAlreadyThere (id);
+            parkPanel (*item);
+        }
+
+    order.clear();
+
+    rebuildTargets();
     applyLayout (true);
     syncToolbar();
     saveArrangement();

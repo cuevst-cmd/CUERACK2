@@ -12,7 +12,8 @@ namespace cue
     //        icon; clicking a chip restores that panel to the rack.
     // Right: saved racks — a SAVE chip snapshots the whole plugin state
     //        (parameters + arrangement) to disk; rack chips load on click,
-    //        right-click to delete.
+    //        right-click to delete. A CLEAR chip parks every module at once,
+    //        leaving an empty rack (MASTER is pinned and stays).
     // ========================================================================
     class RackToolbar final : public juce::Component,
                               private juce::Timer
@@ -28,6 +29,7 @@ namespace cue
         ~RackToolbar() override;   // defined in the .cpp (chip types complete there)
 
         std::function<void (const juce::String&)> onRestorePanel;
+        std::function<void()> onClearRack;
         std::function<void()> onSaveRack;
         std::function<void (const juce::File&)> onLoadRack;
         std::function<void (const juce::File&)> onDeleteRack;
@@ -49,10 +51,12 @@ namespace cue
         class ModuleChip;
         class RackChip;
         class SaveChip;
+        class ClearChip;
 
         juce::OwnedArray<ModuleChip> moduleChips;
         juce::OwnedArray<RackChip> rackChips;
         std::unique_ptr<SaveChip> saveChip;
+        std::unique_ptr<ClearChip> clearChip;
 
         float phase = 0.0f;
 

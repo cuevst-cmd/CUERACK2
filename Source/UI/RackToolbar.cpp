@@ -145,12 +145,56 @@ public:
 };
 
 //==============================================================================
+// Empties the rack in one click: every module goes back to the chip row.
+class RackToolbar::ClearChip final : public juce::Component
+{
+public:
+    explicit ClearChip (RackToolbar& t) : toolbar (t)   { setRepaintsOnMouseActivity (true); }
+
+    void paint (juce::Graphics& g) override
+    {
+        if (getWidth() <= 2 || getHeight() <= 2)
+            return;
+
+        // Ember on hover rather than cream: this one takes the rack apart.
+        const auto fg = isMouseOver() ? colours::cueEmber : colours::creamDim;
+        const auto r  = getLocalBounds().toFloat().reduced (1.0f);
+
+        g.setColour (isMouseOver() ? colours::panelHi : colours::panel);
+        g.fillRoundedRectangle (r, 4.0f);
+        g.setColour (fg);
+        g.drawRoundedRectangle (r, 4.0f, 1.0f);
+
+        // Everything drops out of the rack and into the tray below.
+        const auto c = juce::Point<float> (r.getCentreX(), r.getY() + 12.0f);
+        g.drawLine (c.x, c.y - 7.0f, c.x, c.y + 2.0f, 1.6f);
+        g.drawLine (c.x - 4.0f, c.y - 2.0f, c.x, c.y + 2.0f, 1.6f);
+        g.drawLine (c.x + 4.0f, c.y - 2.0f, c.x, c.y + 2.0f, 1.6f);
+        g.drawLine (c.x - 7.0f, c.y + 5.5f, c.x + 7.0f, c.y + 5.5f, 1.6f);
+
+        g.setFont (monoFont (8.5f));
+        g.drawText ("CLEAR ALL", getLocalBounds().removeFromBottom (13),
+                    juce::Justification::centred, false);
+    }
+
+    void mouseUp (const juce::MouseEvent& e) override
+    {
+        if (getLocalBounds().contains (e.getPosition()) && toolbar.onClearRack != nullptr)
+            toolbar.onClearRack();
+    }
+
+    RackToolbar& toolbar;
+};
+
+//==============================================================================
 // Toolbar
 //==============================================================================
 RackToolbar::RackToolbar()
 {
     saveChip = std::make_unique<SaveChip> (*this);
     addAndMakeVisible (*saveChip);
+    clearChip = std::make_unique<ClearChip> (*this);
+    addAndMakeVisible (*clearChip);
     startTimerHz (24);
 }
 
@@ -186,7 +230,10 @@ void RackToolbar::resized()
 {
     auto r = getLocalBounds().reduced (8, 5);
 
-    // racks grow from the right
+    // From the right: CLEAR ALL, then the save/load group (SAVE RACK sits with
+    // the rack chips it produces, rather than being split off by CLEAR).
+    clearChip->setBounds (r.removeFromRight (72));
+    r.removeFromRight (4);
     saveChip->setBounds (r.removeFromRight (72));
     r.removeFromRight (4);
     for (auto* chip : rackChips)
@@ -195,12 +242,18 @@ void RackToolbar::resized()
         r.removeFromRight (4);
     }
 
-    // unused modules from the left (after the section label)
+    // unused modules from the left (after the section label). CLEAR ALL can
+    // park every module at once, so the chips shrink to fit the row that is
+    // left rather than marching off the end of it.
     r.removeFromLeft (58);
-    for (auto* chip : moduleChips)
+    if (const auto n = moduleChips.size(); n > 0)
     {
-        chip->setBounds (r.removeFromLeft (74));
-        r.removeFromLeft (4);
+        const auto w = juce::jlimit (34, 74, (r.getWidth() - 4 * (n - 1)) / n);
+        for (auto* chip : moduleChips)
+        {
+            chip->setBounds (r.removeFromLeft (w));
+            r.removeFromLeft (4);
+        }
     }
 }
 
