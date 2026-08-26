@@ -63,6 +63,7 @@ private:
     void rebuildTargets();                       // window bounds -> slot rects
     juce::Rectangle<int> reserveMasterSlot (juce::Rectangle<int>& rackArea, bool twoRows);
     void applyLayout (bool animate);
+    void setPowerParam (const char* paramID, bool shouldBeOn);   // with host gestures
     void parkPanel (RackItem&);                  // power off + animate into the toolbar
     void removePanel (const juce::String& id);
     void restorePanel (const juce::String& id);

@@ -238,14 +238,14 @@ int main()
     }
 
     // ------------------------------------------------------------------
-    // 4. EQ: flat at 0 dB, and the 31.5 Hz band actually delivers its boost
+    // 4. EQ: flat at 0 dB, and the LF band actually delivers its boost
     // ------------------------------------------------------------------
     {
         const double sr = 44100.0;
         cue::dsp::ApiEQ eq;
         eq.prepare (sr, 2);
-        cue::dsp::ApiEQ::Gains g {};
-        eq.setParams (g);
+        cue::dsp::ApiEQ::Bands g {};
+        eq.setParams (g, false, false);
         eq.setEnabled (true);
         const auto flat = magnitudeAt (sr, 1000.0, 0.25, [&] (auto& b) { eq.process (b); });
         check (std::abs (20.0 * std::log10 (flat)) < 0.05, "ApiEQ unity at 0 dB (dB)",
@@ -253,13 +253,40 @@ int main()
 
         cue::dsp::ApiEQ eq2;
         eq2.prepare (sr, 2);
-        cue::dsp::ApiEQ::Gains g2 {};
-        g2[0] = 12.0f;
-        eq2.setParams (g2);
+        cue::dsp::ApiEQ::Bands g2 {};
+        g2[0] = { 100.0f, 12.0f, 0.70f };
+        eq2.setParams (g2, false, false);
         eq2.setEnabled (true);
-        const auto boost = magnitudeAt (sr, 31.5, 0.05, [&] (auto& b) { eq2.process (b); }, 400);
+        const auto boost = magnitudeAt (sr, 100.0, 0.05, [&] (auto& b) { eq2.process (b); }, 400);
         check (std::abs (20.0 * std::log10 (boost) - 12.0) < 0.35,
-               "ApiEQ 31.5 Hz band +12 dB (dB)", 20.0 * std::log10 (boost), 12.0, 0.35);
+               "ApiEQ LF band +12 dB at 100 Hz (dB)", 20.0 * std::log10 (boost), 12.0, 0.35);
+
+        // HF band switched to a shelf: an octave above an 8 kHz corner the
+        // full +12 dB should be there.
+        cue::dsp::ApiEQ eq3;
+        eq3.prepare (sr, 2);
+        cue::dsp::ApiEQ::Bands g3 {};
+        g3[3] = { 8000.0f, 12.0f, 0.70f };
+        eq3.setParams (g3, false, true);
+        eq3.setEnabled (true);
+        const auto shelf = magnitudeAt (sr, 16000.0, 0.05, [&] (auto& b) { eq3.process (b); }, 400);
+        check (std::abs (20.0 * std::log10 (shelf) - 12.0) < 0.6,
+               "ApiEQ HF shelf +12 dB an octave above corner (dB)",
+               20.0 * std::log10 (shelf), 12.0, 0.6);
+
+        // The same shelf parked at the top of its range: the corner clamps to
+        // just under Nyquist, and the band must still tilt rather than
+        // silently becoming a bypass, which is what a hard cutoff guard did.
+        cue::dsp::ApiEQ eq4;
+        eq4.prepare (sr, 2);
+        cue::dsp::ApiEQ::Bands g4 {};
+        g4[3] = { 20000.0f, 12.0f, 0.70f };
+        eq4.setParams (g4, false, true);
+        eq4.setEnabled (true);
+        const auto nyquistShelf = magnitudeAt (sr, 18000.0, 0.05, [&] (auto& b) { eq4.process (b); }, 400);
+        check (20.0 * std::log10 (nyquistShelf) > 0.5,
+               "ApiEQ HF shelf at 20 kHz is not bypassed (dB, want > 0.5)",
+               20.0 * std::log10 (nyquistShelf), 1.2, 0.7);
     }
 
     // ------------------------------------------------------------------

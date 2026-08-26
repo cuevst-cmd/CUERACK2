@@ -10,8 +10,10 @@
 // CUE RACK parameter definitions.
 // Chain (for the later DSP phase): IN > EQ > COMP > CRUSH > DELAY > REVERB
 //                                  > IMAGER > LIMITER > OUT
-// The visible EQ is a fixed-frequency ten-band graphic equalizer. Legacy
-// four-band IDs remain registered so older states can be migrated safely.
+// The EQ is the four-band parametric the panel shows: frequency, gain and Q
+// per band, with the outer two switchable to shelves. The ten graphic-EQ gain
+// IDs from the interim graphic build remain registered (and inert) so that
+// parameter indices, and the automation bound to them, stay put.
 // ============================================================================
 
 namespace cue::pid
@@ -472,13 +474,17 @@ namespace cue
         layout.add (std::make_unique<P> (ParameterID { pid::masterIn, 1 },  "Input Trim",  Range (-24.0f, 24.0f, 0.1f), 0.0f, dB),
                     std::make_unique<P> (ParameterID { pid::masterOut, 1 }, "Output Trim", Range (-24.0f, 24.0f, 0.1f), 0.0f, dB));
 
-        // Append new parameters so the ordering of all existing host-visible
-        // parameters remains unchanged.
+        // The ten graphic-EQ gains from the interim graphic-EQ build. The audio
+        // path is the four-band parametric above again, so these no longer
+        // shape anything: they stay registered because removing them would
+        // shift the index of every parameter appended after them and break
+        // automation in sessions already saved, and they are marked
+        // non-automatable so hosts stop offering ten lanes that do nothing.
         for (int band = 0; band < graphic_eq::bandCount; ++band)
             layout.add (std::make_unique<P> (
                 ParameterID { graphic_eq::gainParameterIds[(size_t) band], 1 },
                 String ("Graphic EQ ") + String (graphic_eq::frequencyLabels[(size_t) band]) + " Gain",
-                Range (-12.0f, 12.0f, 0.5f), 0.0f, dB));
+                Range (-12.0f, 12.0f, 0.5f), 0.0f, dB.withAutomatable (false)));
 
         // Web-rack parameters are appended so every pre-existing host-visible
         // parameter keeps its original index and automation identity.

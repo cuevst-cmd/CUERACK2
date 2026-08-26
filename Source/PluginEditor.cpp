@@ -494,14 +494,28 @@ void CueRackAudioProcessorEditor::updateDragPreview (juce::Point<int> desiredTop
 }
 
 //==============================================================================
+// Racking and un-racking a module writes its power switch from code rather
+// than from a control, so the gesture has to be announced by hand. Hosts in
+// touch/latch automation-write modes only record a value that arrives between
+// begin and end; without them, powering a module off never lands in the lane.
+void CueRackAudioProcessorEditor::setPowerParam (const char* paramID, bool shouldBeOn)
+{
+    auto* param = processorRef.apvts.getParameter (paramID);
+    if (param == nullptr)
+        return;
+
+    param->beginChangeGesture();
+    param->setValueNotifyingHost (shouldBeOn ? 1.0f : 0.0f);
+    param->endChangeGesture();
+}
+
 // Takes one module out of circuit and shrinks it away towards the toolbar.
 // The caller owns the order/hidden bookkeeping and the relayout that follows,
 // so this can serve both a single "x" and a whole-rack clear.
 void CueRackAudioProcessorEditor::parkPanel (RackItem& item)
 {
     if (item.powerParam != nullptr)
-        if (auto* param = processorRef.apvts.getParameter (item.powerParam))
-            param->setValueNotifyingHost (0.0f);
+        setPowerParam (item.powerParam, false);
 
     auto* panel = item.panel;
     const auto target = panel->getBounds().withSizeKeepingCentre (
@@ -546,8 +560,7 @@ void CueRackAudioProcessorEditor::restorePanel (const juce::String& id)
     order.add (id);
 
     if (item->powerParam != nullptr)
-        if (auto* param = processorRef.apvts.getParameter (item->powerParam))
-            param->setValueNotifyingHost (1.0f);
+        setPowerParam (item->powerParam, true);
 
     rebuildTargets();
 

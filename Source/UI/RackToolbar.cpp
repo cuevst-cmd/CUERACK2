@@ -165,12 +165,27 @@ public:
         g.setColour (fg);
         g.drawRoundedRectangle (r, 4.0f, 1.0f);
 
-        // Everything drops out of the rack and into the tray below.
+        // Bin, not a download arrow: this throws the rack out, it does not
+        // fetch anything.
         const auto c = juce::Point<float> (r.getCentreX(), r.getY() + 12.0f);
-        g.drawLine (c.x, c.y - 7.0f, c.x, c.y + 2.0f, 1.6f);
-        g.drawLine (c.x - 4.0f, c.y - 2.0f, c.x, c.y + 2.0f, 1.6f);
-        g.drawLine (c.x + 4.0f, c.y - 2.0f, c.x, c.y + 2.0f, 1.6f);
-        g.drawLine (c.x - 7.0f, c.y + 5.5f, c.x + 7.0f, c.y + 5.5f, 1.6f);
+
+        // handle + lid
+        g.drawLine (c.x - 2.5f, c.y - 7.5f, c.x + 2.5f, c.y - 7.5f, 1.3f);
+        g.drawLine (c.x - 2.5f, c.y - 7.5f, c.x - 2.5f, c.y - 5.5f, 1.3f);
+        g.drawLine (c.x + 2.5f, c.y - 7.5f, c.x + 2.5f, c.y - 5.5f, 1.3f);
+        g.drawLine (c.x - 7.5f, c.y - 5.0f, c.x + 7.5f, c.y - 5.0f, 1.6f);
+
+        // tapered body
+        juce::Path body;
+        body.startNewSubPath (c.x - 5.8f, c.y - 3.0f);
+        body.lineTo (c.x - 4.6f, c.y + 7.0f);
+        body.lineTo (c.x + 4.6f, c.y + 7.0f);
+        body.lineTo (c.x + 5.8f, c.y - 3.0f);
+        g.strokePath (body, juce::PathStrokeType (1.4f));
+
+        // ribs
+        for (auto rib : { -2.2f, 2.2f })
+            g.drawLine (c.x + rib, c.y - 0.5f, c.x + rib, c.y + 4.5f, 1.1f);
 
         g.setFont (monoFont (8.5f));
         g.drawText ("CLEAR ALL", getLocalBounds().removeFromBottom (13),

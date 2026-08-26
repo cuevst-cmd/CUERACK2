@@ -229,13 +229,18 @@ void CueRackAudioProcessor::processModule (Module module, juce::AudioBuffer<floa
     {
         case Module::eq:
         {
+            // The four visible bands are the EQ. Character leans on the band
+            // gains the way it leans on the rest of the rack.
             const auto colourGain = 1.0f + 0.18f * character;
-            cue::dsp::ApiEQ::Gains gains {};
-            for (int band = 0; band < cue::graphic_eq::bandCount; ++band)
-                gains[(size_t) band] = pv (cue::graphic_eq::gainParameterIds[(size_t) band])
-                                       * colourGain;
+            const cue::dsp::ApiEQ::Bands bands
+            {{
+                { pv (eqB1Freq), pv (eqB1Gain) * colourGain, pv (eqB1Q) },
+                { pv (eqB2Freq), pv (eqB2Gain) * colourGain, pv (eqB2Q) },
+                { pv (eqB3Freq), pv (eqB3Gain) * colourGain, pv (eqB3Q) },
+                { pv (eqB4Freq), pv (eqB4Gain) * colourGain, pv (eqB4Q) }
+            }};
 
-            eq.setParams (gains);
+            eq.setParams (bands, pv (eqLfShelf) > 0.5f, pv (eqHfShelf) > 0.5f);
             eq.setEnabled (pv (eqOn) > 0.5f);
             eq.process (buffer);
             break;

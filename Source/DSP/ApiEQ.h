@@ -1,30 +1,40 @@
 #pragma once
 
 #include <juce_audio_basics/juce_audio_basics.h>
-#include "GraphicEQConstants.h"
 
 #include <array>
 #include <cmath>
 
 namespace cue::dsp
 {
-    // Fixed-frequency ten-band graphic EQ. Storage and coefficient work are
-    // fixed-capacity; setParams/process are allocation- and lock-free. Each
-    // biquad ramps its coefficients so automation and Character moves do not
-    // hot-swap a high-Q filter, and bypass uses a short wet/dry ramp while the
-    // filters keep running to avoid stale-state transients.
+    // API 550B-inspired four-band parametric EQ: LF, LMF, HMF and HF, each with
+    // its own frequency, gain and Q, and the outer two switchable to shelves.
+    // Storage and coefficient work are fixed-capacity; setParams/process are
+    // allocation- and lock-free. Each biquad ramps its coefficients so
+    // automation and Character moves do not hot-swap a high-Q filter, and
+    // bypass uses a short wet/dry ramp while the filters keep running to avoid
+    // stale-state transients.
     //
-    // Coefficients and state are double. The 31.5 Hz band at 44.1 kHz with the
-    // proportional Q wound up sits at a pole radius of ~0.9995, where single
-    // precision costs both accuracy (a1 rounds within 2.4e-7 of -2, shifting
-    // the corner and the Q) and headroom (the recursion amplifies float
-    // rounding by roughly 1/(1-r), putting a noise floor near -84 dBFS into a
-    // mastering chain). The formulas are the same RBJ peaking design JUCE's
-    // makePeakFilter uses, so the voicing is unchanged.
+    // Coefficients and state are double. A 30 Hz band at 44.1 kHz with the Q
+    // wound up sits at a pole radius of ~0.9995, where single precision costs
+    // both accuracy (a1 rounds within 2.4e-7 of -2, shifting the corner and the
+    // Q) and headroom (the recursion amplifies float rounding by roughly
+    // 1/(1-r), putting a noise floor near -84 dBFS into a mastering chain). The
+    // formulas are the RBJ cookbook designs JUCE's makePeakFilter,
+    // makeLowShelf and makeHighShelf use, so the voicing is unchanged.
     class ApiEQ
     {
     public:
-        using Gains = std::array<float, graphic_eq::bandCount>;
+        static constexpr int bandCount = 4;
+
+        struct Band
+        {
+            float frequencyHz = 1000.0f;
+            float gainDb      = 0.0f;
+            float q           = 0.70f;
+        };
+
+        using Bands = std::array<Band, (size_t) bandCount>;
 
         void prepare (double sampleRate, int numChannels)
         {
@@ -40,7 +50,8 @@ namespace cue::dsp
                     filter.setCoefficientsImmediately (identity);
                 }
 
-            curGain.fill (0.0f);
+            current.fill ({});
+            currentShape.fill (Shape::peak);
             parameterInitialised.fill (false);
             bypassMix.reset (sr, 0.02);
             bypassMix.setCurrentAndTargetValue (1.0f);
@@ -60,27 +71,38 @@ namespace cue::dsp
             bypassMix.setTargetValue (target);
         }
 
-        void setParams (const Gains& gainDb) noexcept
+        // The outer bands become shelves on request; the inner two are always
+        // peaks, as on the hardware.
+        void setParams (const Bands& bands, bool lowShelf, bool highShelf) noexcept
         {
-            for (int band = 0; band < graphic_eq::bandCount; ++band)
+            for (int band = 0; band < bandCount; ++band)
             {
-                const auto nextGain = gainDb[(size_t) band];
-                if (parameterInitialised[(size_t) band]
-                    && juce::approximatelyEqual (curGain[(size_t) band], nextGain))
+                const auto index = (size_t) band;
+                const auto next = bands[index];
+                const auto shape = band == 0 && lowShelf              ? Shape::lowShelf
+                                 : band == bandCount - 1 && highShelf ? Shape::highShelf
+                                                                     : Shape::peak;
+
+                if (parameterInitialised[index]
+                    && currentShape[index] == shape
+                    && juce::approximatelyEqual (current[index].frequencyHz, next.frequencyHz)
+                    && juce::approximatelyEqual (current[index].gainDb, next.gainDb)
+                    && juce::approximatelyEqual (current[index].q, next.q))
                     continue;
 
-                curGain[(size_t) band] = nextGain;
-                const auto coefficients = makeBandCoefficients (band, nextGain);
+                current[index] = next;
+                currentShape[index] = shape;
+                const auto coefficients = makeBandCoefficients (shape, next);
 
-                if (! parameterInitialised[(size_t) band])
+                if (! parameterInitialised[index])
                 {
-                    parameterInitialised[(size_t) band] = true;
-                    for (auto& filter : filters[(size_t) band])
+                    parameterInitialised[index] = true;
+                    for (auto& filter : filters[index])
                         filter.setCoefficientsImmediately (coefficients);
                     continue;
                 }
 
-                for (auto& filter : filters[(size_t) band])
+                for (auto& filter : filters[index])
                     filter.setTargetCoefficients (coefficients, coefficientRampSamples);
             }
         }
@@ -99,7 +121,7 @@ namespace cue::dsp
                     const auto dry = data[sample];
                     auto wet = (double) dry;
 
-                    for (int band = 0; band < graphic_eq::bandCount; ++band)
+                    for (int band = 0; band < bandCount; ++band)
                         wet = filters[(size_t) band][(size_t) channel].processSample (wet);
 
                     data[sample] = (float) ((double) dry + wetMix * (wet - (double) dry));
@@ -108,6 +130,8 @@ namespace cue::dsp
         }
 
     private:
+        enum class Shape { peak, lowShelf, highShelf };
+
         using Coefficients = std::array<double, 5>;   // b0, b1, b2, a1, a2 (a0 = 1)
 
         class SmoothedBiquad
@@ -170,39 +194,66 @@ namespace cue::dsp
             return { 1.0, 0.0, 0.0, 0.0, 0.0 };
         }
 
-        // RBJ peaking EQ, normalised by a0. Same design as
-        // juce::IIRCoefficients::makePeakFilter, evaluated and stored in double.
-        Coefficients makeBandCoefficients (int band, float gainDb) const noexcept
+        // RBJ cookbook, normalised by a0. The frequency is clamped rather than
+        // bypassed near Nyquist: a shelf parked at 20 kHz still has to tilt the
+        // top octave at 44.1 kHz, where an identity filter would read as a
+        // control that quietly stopped working.
+        Coefficients makeBandCoefficients (Shape shape, const Band& band) const noexcept
         {
-            const auto frequency = (double) graphic_eq::frequenciesHz[(size_t) band];
-            if (frequency >= sr * 0.45)
+            const auto gainDb = (double) juce::jlimit (-24.0f, 24.0f, band.gainDb);
+            if (std::abs (gainDb) < 1.0e-4)
                 return makeIdentityCoefficients();
 
-            // API 560-style proportional Q: broad around zero and progressively
-            // narrower toward the parameter range limits.
-            const auto absGainDb = (double) juce::jlimit (0.0f, 12.0f, std::abs (gainDb));
-            const auto proportionalQ = 0.70 + (absGainDb / 12.0) * 3.50;
+            const auto frequency = juce::jlimit (10.0, sr * 0.45, (double) band.frequencyHz);
+            const auto q = (double) juce::jlimit (0.05f, 20.0f, band.q);
 
-            const auto a = std::pow (10.0, (double) gainDb / 40.0);
-            const auto omega = juce::MathConstants<double>::twoPi
-                                 * juce::jmax (frequency, 2.0) / sr;
-            const auto alpha = 0.5 * std::sin (omega) / proportionalQ;
-            const auto c2 = -2.0 * std::cos (omega);
-            const auto alphaTimesA = alpha * a;
-            const auto alphaOverA = alpha / a;
-            const auto a0 = 1.0 + alphaOverA;
+            const auto a = std::pow (10.0, gainDb / 40.0);
+            const auto omega = juce::MathConstants<double>::twoPi * frequency / sr;
+            const auto cosOmega = std::cos (omega);
+            const auto alpha = 0.5 * std::sin (omega) / q;
 
-            return { (1.0 + alphaTimesA) / a0,
-                     c2 / a0,
-                     (1.0 - alphaTimesA) / a0,
-                     c2 / a0,
-                     (1.0 - alphaOverA) / a0 };
+            if (shape == Shape::peak)
+            {
+                const auto c2 = -2.0 * cosOmega;
+                const auto alphaTimesA = alpha * a;
+                const auto alphaOverA = alpha / a;
+                const auto a0 = 1.0 + alphaOverA;
+
+                return { (1.0 + alphaTimesA) / a0,
+                         c2 / a0,
+                         (1.0 - alphaTimesA) / a0,
+                         c2 / a0,
+                         (1.0 - alphaOverA) / a0 };
+            }
+
+            const auto twoSqrtAAlpha = 2.0 * std::sqrt (a) * alpha;
+            const auto aPlus = a + 1.0;
+            const auto aMinus = a - 1.0;
+
+            if (shape == Shape::lowShelf)
+            {
+                const auto a0 = aPlus + aMinus * cosOmega + twoSqrtAAlpha;
+
+                return { a * (aPlus - aMinus * cosOmega + twoSqrtAAlpha) / a0,
+                         2.0 * a * (aMinus - aPlus * cosOmega) / a0,
+                         a * (aPlus - aMinus * cosOmega - twoSqrtAAlpha) / a0,
+                         -2.0 * (aMinus + aPlus * cosOmega) / a0,
+                         (aPlus + aMinus * cosOmega - twoSqrtAAlpha) / a0 };
+            }
+
+            const auto a0 = aPlus - aMinus * cosOmega + twoSqrtAAlpha;
+
+            return { a * (aPlus + aMinus * cosOmega + twoSqrtAAlpha) / a0,
+                     -2.0 * a * (aMinus + aPlus * cosOmega) / a0,
+                     a * (aPlus + aMinus * cosOmega - twoSqrtAAlpha) / a0,
+                     2.0 * (aMinus - aPlus * cosOmega) / a0,
+                     (aPlus - aMinus * cosOmega - twoSqrtAAlpha) / a0 };
         }
 
-        std::array<std::array<SmoothedBiquad, 2>,
-                   graphic_eq::bandCount> filters;
-        Gains curGain {};
-        std::array<bool, graphic_eq::bandCount> parameterInitialised {};
+        std::array<std::array<SmoothedBiquad, 2>, (size_t) bandCount> filters;
+        Bands current {};
+        std::array<Shape, (size_t) bandCount> currentShape {};
+        std::array<bool, (size_t) bandCount> parameterInitialised {};
         juce::SmoothedValue<float> bypassMix;
         double sr = 44100.0;
         int nCh = 2;
