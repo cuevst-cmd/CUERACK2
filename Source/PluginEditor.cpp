@@ -59,6 +59,10 @@ CueRackAudioProcessorEditor::CueRackAudioProcessorEditor (CueRackAudioProcessor&
     //               REVERB | TAPE DELAY | IMAGER | MASTER below,
     //               HALF / FLANGER / CRUSH / CHORUS / LIM / AMP / FLANGUS
     //               waiting in the toolbar.
+    // A fresh instance powers up with EQ alone in circuit: every other
+    // module's power parameter defaults to off (see Parameters.h), so the
+    // default rack is fully laid out but audibly clean until modules are
+    // switched on.
     items = { { "CUE",     &cueOrb,        300.0f, nullptr,           false, false },
               { "EQ",      &eq,            380.0f, cue::pid::eqOn,    false, false },
               { "COMP",    &comp,          300.0f, cue::pid::compOn,  false, false },
