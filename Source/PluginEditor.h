@@ -58,6 +58,7 @@ private:
 
     void loadArrangement();
     void saveArrangement();
+    void publishRackOrder();                     // visual order -> the audio thread
     void syncToolbar();
 
     void rebuildTargets();                       // window bounds -> slot rects

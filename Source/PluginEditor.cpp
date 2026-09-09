@@ -283,6 +283,8 @@ void CueRackAudioProcessorEditor::loadArrangement()
 
     for (const auto& item : items)
         item.panel->setVisible (item.pinned || order.contains (item.id));
+
+    publishRackOrder();
 }
 
 void CueRackAudioProcessorEditor::saveArrangement()
@@ -290,6 +292,27 @@ void CueRackAudioProcessorEditor::saveArrangement()
     auto& state = processorRef.apvts.state;
     state.setProperty ("uiOrder",  order.joinIntoString (","), nullptr);
     state.setProperty ("uiHidden", hidden.joinIntoString (","), nullptr);
+
+    publishRackOrder();
+}
+
+// The ValueTree properties above are the persisted copy of the arrangement,
+// but the audio thread does not read them - it reads a packed atomic that only
+// CueRackAudioProcessor::restoreRackOrderFromState() refreshes, and that runs
+// on prepareToPlay/setStateInformation, not on a drag. Without this call a
+// reorder was purely cosmetic until the host next re-prepared the plugin: the
+// panels moved and the chain did not.
+//
+// Parked modules are appended after the visible ones, matching what
+// restoreRackOrderFromState() reconstructs from uiOrder + uiHidden, so the
+// live route and the reloaded route are the same route. They are powered down
+// on the way out, so their position only decides where they land if their
+// power parameter is turned back on from the host.
+void CueRackAudioProcessorEditor::publishRackOrder()
+{
+    juce::StringArray audioOrder (order);
+    audioOrder.addArray (hidden);
+    processorRef.setRackOrderFromUi (audioOrder);
 }
 
 void CueRackAudioProcessorEditor::syncToolbar()
@@ -636,6 +659,9 @@ void CueRackAudioProcessorEditor::loadRackFile (const juce::File& file)
         {
             processorRef.apvts.replaceState (juce::ValueTree::fromXml (*xml));
 
+            // replaceState() is not setStateInformation(), so the processor's
+            // own restore hook does not run here - loadArrangement() republishes
+            // the route for us.
             loadArrangement();
             rebuildTargets();
             applyLayout (false);

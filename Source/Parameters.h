@@ -92,7 +92,10 @@ namespace cue::pid
     inline constexpr auto crushDrive  = "crush_drive";
     inline constexpr auto crushMix    = "crush_mix";
 
-    // Dedicated valve/iron saturation (web rack)
+    // Dedicated valve/iron saturation. Belonged to the retired web rack; no
+    // native panel reaches it, and it is registered non-automatable so hosts do
+    // not list it. Kept registered for index stability and for sessions saved
+    // while the web rack was live. See createParameterLayout().
     inline constexpr auto satOn       = "sat_on";
     inline constexpr auto satMode     = "sat_mode";
     inline constexpr auto satDrive    = "sat_drive";
@@ -147,9 +150,9 @@ namespace cue::pid
     inline constexpr auto imgXover    = "img_xover";
     inline constexpr auto imgPan      = "img_pan";
 
-    // Unified web modulation suite. Legacy CH/FL/FG parameters remain
-    // registered for existing sessions and native-panel automation; the web
-    // rack suppresses those hidden processors and owns the suite below.
+    // Unified web modulation suite, retired with the web rack: the native rack
+    // owns CHORUS, FLANGER and FLANGUS as separate panels instead. Registered
+    // non-automatable for the same reasons as the saturation block above.
     inline constexpr auto modOn       = "mod_on";
     inline constexpr auto modMode     = "mod_mode";
     inline constexpr auto modRate     = "mod_rate";
@@ -488,18 +491,35 @@ namespace cue
 
         // Web-rack parameters are appended so every pre-existing host-visible
         // parameter keeps its original index and automation identity.
-        layout.add (std::make_unique<Pb> (ParameterID { pid::satOn, 1 },     "Saturation On", false),
-                    std::make_unique<Pc> (ParameterID { pid::satMode, 1 },   "Saturation Mode", saturationModes, 0),
-                    std::make_unique<P>  (ParameterID { pid::satDrive, 1 },  "Saturation Drive", Range (0.0f, 24.0f, 0.1f), 12.0f, dB),
-                    std::make_unique<P>  (ParameterID { pid::satTone, 1 },   "Saturation Tone", Range (-6.0f, 6.0f, 0.1f), 1.0f, dB),
-                    std::make_unique<P>  (ParameterID { pid::satMix, 1 },    "Saturation Mix", Range (0.0f, 100.0f, 1.0f), 100.0f, pct),
+        //
+        // SAT and MOD belonged to the retired web rack and have no panel in the
+        // native one, so nothing in the UI can reach them - but they are real
+        // processors sitting at the tail of the chain, after LIM and after
+        // everything the user can rearrange. Automating "Saturation On" from
+        // the host therefore inserted saturation downstream of the brickwall
+        // limiter, with no way to move it. They are marked non-automatable so
+        // hosts stop listing them, the same treatment the dead graphic-EQ gains
+        // above get, and for the same reason they stay registered: removing
+        // them outright would shift the index of every parameter appended after
+        // them and break automation in sessions already saved.
+        const auto retiredBool   = AudioParameterBoolAttributes().withAutomatable (false);
+        const auto retiredChoice = AudioParameterChoiceAttributes().withAutomatable (false);
+        const auto retiredDb     = dB.withAutomatable (false);
+        const auto retiredPct    = pct.withAutomatable (false);
+        const auto retiredHz     = hz.withAutomatable (false);
+
+        layout.add (std::make_unique<Pb> (ParameterID { pid::satOn, 1 },     "Saturation On", false, retiredBool),
+                    std::make_unique<Pc> (ParameterID { pid::satMode, 1 },   "Saturation Mode", saturationModes, 0, retiredChoice),
+                    std::make_unique<P>  (ParameterID { pid::satDrive, 1 },  "Saturation Drive", Range (0.0f, 24.0f, 0.1f), 12.0f, retiredDb),
+                    std::make_unique<P>  (ParameterID { pid::satTone, 1 },   "Saturation Tone", Range (-6.0f, 6.0f, 0.1f), 1.0f, retiredDb),
+                    std::make_unique<P>  (ParameterID { pid::satMix, 1 },    "Saturation Mix", Range (0.0f, 100.0f, 1.0f), 100.0f, retiredPct),
                     std::make_unique<P>  (ParameterID { pid::imgPan, 1 },    "Imager Pan", Range (-100.0f, 100.0f, 1.0f), 0.0f, pct),
-                    std::make_unique<Pb> (ParameterID { pid::modOn, 1 },     "Modulation On", false),
-                    std::make_unique<Pc> (ParameterID { pid::modMode, 1 },   "Modulation Mode", modulationModes, 0),
-                    std::make_unique<P>  (ParameterID { pid::modRate, 1 },   "Modulation Rate", Range (0.05f, 5.0f, 0.01f, 0.5f), 1.5f, hz),
-                    std::make_unique<P>  (ParameterID { pid::modDepth, 1 },  "Modulation Depth", Range (0.0f, 100.0f, 1.0f), 65.0f, pct),
-                    std::make_unique<P>  (ParameterID { pid::modFeedback, 1 }, "Modulation Feedback", Range (-95.0f, 95.0f, 1.0f), 40.0f, pct),
-                    std::make_unique<P>  (ParameterID { pid::modMix, 1 },    "Modulation Mix", Range (0.0f, 100.0f, 1.0f), 50.0f, pct));
+                    std::make_unique<Pb> (ParameterID { pid::modOn, 1 },     "Modulation On", false, retiredBool),
+                    std::make_unique<Pc> (ParameterID { pid::modMode, 1 },   "Modulation Mode", modulationModes, 0, retiredChoice),
+                    std::make_unique<P>  (ParameterID { pid::modRate, 1 },   "Modulation Rate", Range (0.05f, 5.0f, 0.01f, 0.5f), 1.5f, retiredHz),
+                    std::make_unique<P>  (ParameterID { pid::modDepth, 1 },  "Modulation Depth", Range (0.0f, 100.0f, 1.0f), 65.0f, retiredPct),
+                    std::make_unique<P>  (ParameterID { pid::modFeedback, 1 }, "Modulation Feedback", Range (-95.0f, 95.0f, 1.0f), 40.0f, retiredPct),
+                    std::make_unique<P>  (ParameterID { pid::modMix, 1 },    "Modulation Mix", Range (0.0f, 100.0f, 1.0f), 50.0f, retiredPct));
 
         // Append each newly shipped control after every existing parameter.
         // Inserting revMode into the earlier Reverb group would change host
@@ -512,13 +532,15 @@ namespace cue
                                           "Crusher Model", crusherModes, 0));
 
         // Independent suite enables are appended to preserve every previously
-        // shipped parameter index and automation identity.
+        // shipped parameter index and automation identity. Retired with the
+        // rest of the MOD suite above: they only gate processors that MOD's own
+        // enable already gates.
         layout.add (std::make_unique<Pb> (ParameterID { pid::modChorusOn, 1 },
-                                          "Modulation Chorus On", true),
+                                          "Modulation Chorus On", true, retiredBool),
                     std::make_unique<Pb> (ParameterID { pid::modFlangerOn, 1 },
-                                          "Modulation Flanger On", false),
+                                          "Modulation Flanger On", false, retiredBool),
                     std::make_unique<Pb> (ParameterID { pid::modFlangusOn, 1 },
-                                          "Modulation Flangus On", false));
+                                          "Modulation Flangus On", false, retiredBool));
 
         return layout;
     }
