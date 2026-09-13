@@ -296,7 +296,7 @@
     padding: 34px 0 22px;
   }
 
-  h1.all {
+  .all {
     margin: 0;
     font-family: var(--font-display);
     font-weight: 400;
@@ -306,7 +306,7 @@
     text-transform: uppercase;
   }
 
-  h1.all .count {
+  .all .count {
     font-family: var(--font-mono);
     font-size: clamp(14px, 2vw, 19px);
     font-weight: 700;
@@ -317,7 +317,13 @@
   }
 
   #products .sec-head { padding-top: 20px; }
-  #products h1.all { font-size: clamp(48px, 8vw, 82px); }
+  #products .all { font-size: clamp(48px, 8vw, 82px); }
+  #features .all,
+  #about .all { font-size: clamp(34px, 5.5vw, 68px); line-height: 0.9; }
+
+  /* clear the sticky header when arriving via a nav anchor */
+  #features,
+  #about { scroll-margin-top: 72px; }
 
   .sec-caption {
     font-family: var(--font-mono);
@@ -560,6 +566,89 @@
     margin: 8px 0 0;
   }
 
+  /* ============ cue sampler main features ============ */
+  .mainfeat-sec { padding: 0 0 90px; }
+
+  .mainfeat-list {
+    border-top: 1px solid var(--line);
+  }
+
+  .mainfeat-row {
+    display: grid;
+    grid-template-columns: 46px minmax(150px, 0.85fr) minmax(0, 1.5fr);
+    align-items: start;
+    gap: 10px 26px;
+    padding: 20px 2px;
+    border-bottom: 1px solid var(--line);
+  }
+
+  .mainfeat-num {
+    font-family: var(--font-mono);
+    font-size: 11px;
+    font-weight: 700;
+    letter-spacing: 0.1em;
+    color: var(--accent);
+    padding-top: 5px;
+  }
+
+  .mainfeat-name {
+    margin: 0;
+    font-family: var(--font-display);
+    font-weight: 400;
+    font-size: clamp(17px, 1.9vw, 23px);
+    line-height: 1.12;
+    letter-spacing: 0.02em;
+    text-transform: uppercase;
+    color: var(--text);
+    transition: color 0.2s ease;
+  }
+
+  .mainfeat-row:hover .mainfeat-name { color: var(--accent); }
+
+  .mainfeat-desc {
+    margin: 0;
+    font-family: var(--font-body);
+    font-size: 13.5px;
+    line-height: 1.65;
+    color: var(--dim);
+  }
+
+  .mainfeat-desc strong {
+    color: var(--text);
+    font-weight: 600;
+  }
+
+  .mainfeat-foot {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: baseline;
+    justify-content: space-between;
+    gap: 12px 24px;
+    padding: 20px 2px 0;
+  }
+
+  .mainfeat-specs {
+    font-family: var(--font-mono);
+    font-size: 10.5px;
+    letter-spacing: 0.14em;
+    text-transform: uppercase;
+    color: var(--dim);
+    margin: 0;
+  }
+
+  .mainfeat-cta {
+    font-family: var(--font-mono);
+    font-size: 11px;
+    font-weight: 700;
+    letter-spacing: 0.12em;
+    text-transform: uppercase;
+    color: var(--accent);
+    border-bottom: 1px solid var(--accent);
+    padding-bottom: 2px;
+  }
+
+  .mainfeat-cta:hover { color: var(--text); border-bottom-color: var(--text); }
+
   /* ============ about & bio section ============ */
   .about-sec { padding: 0 0 90px; }
   .about-box {
@@ -586,37 +675,6 @@
   .about-text strong {
     color: var(--text);
     font-weight: 600;
-  }
-
-  .features-grid {
-    display: grid;
-    grid-template-columns: repeat(auto-fit, minmax(280px, 1fr));
-    gap: 1px;
-    background: var(--line);
-    border: 1px solid var(--line);
-    margin-bottom: 24px;
-  }
-  .feature-card {
-    background: var(--bg);
-    padding: clamp(20px, 2.5vw, 28px);
-    display: flex;
-    flex-direction: column;
-    gap: 10px;
-  }
-  .feature-title {
-    font-family: var(--font-display);
-    font-size: 19px;
-    letter-spacing: 0.02em;
-    text-transform: uppercase;
-    color: var(--accent);
-    margin: 0;
-  }
-  .feature-desc {
-    font-family: var(--font-body);
-    font-size: 13.5px;
-    line-height: 1.65;
-    color: var(--dim);
-    margin: 0;
   }
 
   .attribution-box {
@@ -723,11 +781,23 @@
     #products h1.all { font-size: clamp(34px, 9vw, 52px); }
     .sec-caption { display: none; }
     .legal-nav { display: none; }
+    .social-nav { display: none; }
     .bar { height: 52px; }
+    .bar nav { gap: 14px; }
+    .navlink { font-size: 10px; letter-spacing: 0.1em; }
+    .wordmark { font-size: 18px; }
 
-    .features-grid {
-      grid-template-columns: 1fr;
+    .mainfeat-sec {
+      padding-bottom: 60px;
     }
+    .mainfeat-row {
+      grid-template-columns: 30px minmax(0, 1fr);
+      gap: 8px 14px;
+      padding: 16px 2px;
+    }
+    .mainfeat-num { padding-top: 3px; }
+    .mainfeat-desc { grid-column: 2; }
+    .mainfeat-foot { padding-top: 16px; }
     .about-sec {
       padding-bottom: 60px;
     }
@@ -789,10 +859,11 @@
     <a class="wordmark" href="#" data-gumroad-field="name">CUESAMPLER</a>
     <nav aria-label="Store navigation">
       <a class="navlink" href="#">Store</a>
+      <a class="navlink" href="#features">Features</a>
       <a class="navlink" href="#about">About</a>
       <a class="navlink legal-nav" href="#eula">EULA</a>
       <a class="navlink legal-nav" href="#privacy">Privacy</a>
-      <a class="navlink" href="https://www.instagram.com/cuesampler" target="_blank" rel="noopener noreferrer">Instagram</a>
+      <a class="navlink social-nav" href="https://www.instagram.com/cuesampler" target="_blank" rel="noopener noreferrer">Instagram</a>
       <button id="theme-toggle" type="button" aria-label="Toggle theme">
         <svg class="sun" viewbox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="4"></circle><path d="M12 2v2m0 16v2M4.93 4.93l1.41 1.41m11.32 11.32l1.41 1.41M2 12h2m16 0h2M6.34 17.66l-1.41 1.41m14.14-14.14l-1.41 1.41"></path></svg>
         <svg class="moon" viewbox="0 0 24 24" aria-hidden="true"><path d="M12 3a6 6 0 0 0 9 9 9 9 0 1 1-9-9Z"></path></svg>
@@ -839,11 +910,61 @@
     </div>
   </section>
 
+  <section id="features" class="mainfeat-sec" aria-labelledby="features-h">
+    <div class="wrap">
+      <div class="sec-head">
+        <div class="sec-title-group">
+          <h2 class="all" id="features-h">Main Features</h2>
+          <p class="sec-tagline mono">CUE Sampler &mdash; What It Does</p>
+        </div>
+        <p class="sec-caption">Drop a song<br>Get bar-perfect chops</p>
+      </div>
+
+      <div class="mainfeat-list">
+        <div class="mainfeat-row">
+          <span class="mainfeat-num" aria-hidden="true">01</span>
+          <h3 class="mainfeat-name">Instant BPM &amp; Key Detection</h3>
+          <p class="mainfeat-desc">Drop in any audio file and CUE Sampler reads the <strong>tempo and musical key</strong> on load. No tapping it out, no guesswork, no reaching for a separate analyzer.</p>
+        </div>
+        <div class="mainfeat-row">
+          <span class="mainfeat-num" aria-hidden="true">02</span>
+          <h3 class="mainfeat-name">Auto-Chop &amp; Bar Slicing</h3>
+          <p class="mainfeat-desc">Detected tempo and transient markers are combined to cut the sample into <strong>bar-accurate chops</strong> automatically &mdash; flip a loop in seconds instead of dragging slice points by hand.</p>
+        </div>
+        <div class="mainfeat-row">
+          <span class="mainfeat-num" aria-hidden="true">03</span>
+          <h3 class="mainfeat-name">Instant MIDI Mapping</h3>
+          <p class="mainfeat-desc">Every chop is laid out across your <strong>MIDI keyboard</strong> the moment slicing finishes, so you can start playing the arrangement immediately.</p>
+        </div>
+        <div class="mainfeat-row">
+          <span class="mainfeat-num" aria-hidden="true">04</span>
+          <h3 class="mainfeat-name">Real-Time AI Stem Separation</h3>
+          <p class="mainfeat-desc">Isolate <strong>vocals, bass, and drums</strong> in real time without leaving the plugin. Pull an acapella or strip a beat down to its drums, then chop the result like any other sample.</p>
+        </div>
+        <div class="mainfeat-row">
+          <span class="mainfeat-num" aria-hidden="true">05</span>
+          <h3 class="mainfeat-name">Pitch, Time &amp; Playback Control</h3>
+          <p class="mainfeat-desc">Real-time <strong>pitch-shifting, time-stretching, and tempo warping</strong> built on transient-preserving DSP, plus reverse playback and gate envelope shaping per chop.</p>
+        </div>
+        <div class="mainfeat-row">
+          <span class="mainfeat-num" aria-hidden="true">06</span>
+          <h3 class="mainfeat-name">Works In Your DAW</h3>
+          <p class="mainfeat-desc">Native 64-bit <strong>VST3 and AU</strong> builds for FL Studio, Ableton Live, Logic Pro, Reaper, Studio One, and Pro Tools.</p>
+        </div>
+      </div>
+
+      <div class="mainfeat-foot">
+        <p class="mainfeat-specs">Windows 10/11 x64 &nbsp;&middot;&nbsp; macOS 11+ &nbsp;&middot;&nbsp; Apple Silicon &amp; Intel</p>
+        <a class="mainfeat-cta" href="#products">See pricing &uarr;</a>
+      </div>
+    </div>
+  </section>
+
   <section id="about" class="about-sec" aria-labelledby="about-h">
     <div class="wrap">
       <div class="sec-head">
         <div class="sec-title-group">
-          <h2 class="all" id="about-h" style="font-size: clamp(34px, 5.5vw, 68px);">About CUE Audio Plugins</h2>
+          <h2 class="all" id="about-h">About CUE Audio Plugins</h2>
           <p class="sec-tagline mono">For Producers, By Producers</p>
         </div>
         <p class="sec-caption">Next-Gen Audio Software<br>VST3 &amp; AU Instruments</p>
@@ -854,33 +975,6 @@
         <p class="about-text">
           Designed to eliminate friction in the modern beatmaking and sample-chopping workflow, CUE plugins provide <strong>instant BPM detection</strong>, <strong>automatic musical key analysis</strong>, <strong>real-time AI stem separation</strong> (vocals, bass, drums), and <strong>instant MIDI keyboard mapping</strong>. Whether you produce in <strong>FL Studio, Ableton Live, Logic Pro, Reaper, Studio One, or Pro Tools</strong>, CUE empowers you to flip any audio sample into bar-perfect chops in seconds with zero manual guesswork.
         </p>
-      </div>
-
-      <div class="features-grid">
-        <div class="feature-card">
-          <h3 class="feature-title">Instant Auto-Chop &amp; Bar Slicing</h3>
-          <p class="feature-desc">Intelligently analyzes song tempo and transient markers, slicing samples into bar-accurate chops and automatically mapping them across your MIDI keyboard.</p>
-        </div>
-        <div class="feature-card">
-          <h3 class="feature-title">AI Stem Separation</h3>
-          <p class="feature-desc">Isolate vocal tracks, basslines, and drum beats in real time directly inside the plugin for effortless remixing, sample flipping, and sound extraction.</p>
-        </div>
-        <div class="feature-card">
-          <h3 class="feature-title">BPM &amp; Key Detection Engine</h3>
-          <p class="feature-desc">High-precision algorithmic detection with real-time pitch-shifting, time-stretching, tempo warping, reverse playback, and gate envelope controls.</p>
-        </div>
-        <div class="feature-card">
-          <h3 class="feature-title">Multi-FX DSP Rack Engine</h3>
-          <p class="feature-desc">Complete multi-effects processor rack featuring tape delay, stereo imager, chorus, flanger, halftime, master limiter, compressor, and bit crusher.</p>
-        </div>
-        <div class="feature-card">
-          <h3 class="feature-title">Studio-Grade Time-Stretching</h3>
-          <p class="feature-desc">Clean, transient-preserving pitch and tempo manipulation powered by advanced DSP algorithms for artifact-free audio warping at any speed.</p>
-        </div>
-        <div class="feature-card">
-          <h3 class="feature-title">Cross-Platform DAW Compatibility</h3>
-          <p class="feature-desc">Native 64-bit support for Windows 10/11 and macOS 11+ (Apple Silicon M1/M2/M3/M4 &amp; Intel) across all standard VST3 and AU host applications.</p>
-        </div>
       </div>
 
       <div class="attribution-box">
