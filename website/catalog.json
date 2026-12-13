@@ -1,0 +1,46 @@
+{
+  "products": [
+    {
+      "name": "CUE SAMPLER (Beta) \u2014 macOS 11+",
+      "url": "https://www.cuesampler.com/l/wgcah",
+      "price": "$29.99",
+      "native_type": "digital",
+      "thumbnail_url": "https://public-files.gumroad.com/s92fy9x0zld4utz0rkkdp79pwuu4",
+      "cover_url": "https://public-files.gumroad.com/chvkmrc90mrjfgk4yduem9nofkc6",
+      "description": "Automatic tempo and key estimates, editable chops, MIDI mapping, and on-device stem separation. Beta software; review your system and host requirements before purchase."
+    },
+    {
+      "name": "CUE SAMPLER (Beta) \u2014 Windows 10/11 x64",
+      "url": "https://www.cuesampler.com/l/yyzvfa",
+      "price": "$29.99",
+      "native_type": "digital",
+      "thumbnail_url": "https://public-files.gumroad.com/jecx1og0lo290n2g3xvbeqj16q2q",
+      "cover_url": "https://public-files.gumroad.com/nsq409ywil41x4l642nnm29x944z",
+      "description": "Automatic tempo and key estimates, editable chops, MIDI mapping, and on-device stem separation. Beta software; review your system and host requirements before purchase."
+    },
+    {
+      "name": "CUE-RACK (MAC OSX)",
+      "url": "https://www.cuesampler.com/l/cue-rack",
+      "price": "$0+",
+      "native_type": "digital",
+      "thumbnail_url": "https://public-files.gumroad.com/qp4e7peyge4d4bi5pqgtmo4xfq7f",
+      "cover_url": "https://public-files.gumroad.com/t68v6esc1ynh38v2by8sr7fea0lr",
+      "description": "MULTI FX RACK OSX 10.13+"
+    },
+    {
+      "name": "CUE-RACK (Windows)",
+      "url": "https://www.cuesampler.com/l/gdoxma",
+      "price": "$0+",
+      "native_type": "digital",
+      "thumbnail_url": "https://public-files.gumroad.com/on8un94q3aq8rntgu36mjc0jiawo",
+      "cover_url": "https://public-files.gumroad.com/38wjjjrcltwkb35lvd8nzurqj7yc",
+      "description": "MULTI FX PANEL (Windows 11 only)"
+    }
+  ],
+  "posts": [],
+  "pages": [
+    {
+      "name": "Audio Plugins"
+    }
+  ]
+}
